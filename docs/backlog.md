@@ -97,6 +97,11 @@ Health check was GREEN but the pipeline had no durability safety net. Found: `da
 - [ ] **Analytics: truncation check uses today's stores** (2026-12-06) — the clustering of earlier months may differ (before the adaptive split). Recheck if store discovery changes much.
 
 ## Retail
+- [x] **Analytics level 3** (2026-12-06) — unit price, data box, "Merită acum?", real promotions, explorer, brands, popular products: `docs/briefs/2026-12-06-analytics-level3.md`. Phase 4 (OFF) is no-go, see below.
+- [ ] **Analytics: barcode source for OFF** (2026-12-06) — OFF Romania matching by name gives 4.7 % of the panel at about 81 % precision (no-go). Find an EAN source (retailer catalogue, public feed) and rerun the match on `data/off/off-ro.csv.gz`. Then build Nutri-Score, NOVA, origin against price.
+- [ ] **Analytics: pack size gaps** (2026-12-06) — 24,786 products have no size in the name (names cut at 20 characters); 13,038 have only a "unit = kg" guess (about half wrong, never shown). Source typos ("1 8l") give false unit prices. Option: a category-level plausibility band per unit price, or the sizes from OFF after a barcode match.
+- [ ] **Analytics: brand missing at Auchan and Penny** (2026-12-06) — the API sends no brand; own-label share for both is a lower bound. Name-prefix brand is a partial fix (6,432 products).
+- [ ] **Analytics: promotions list is capped** (2026-12-06) — top 1,200 per network by saving in lei; Auchan has 2,438. Add paging if the owner wants the full list.
 
 ### Bugs / Known Issues
 - [ ] **History loses a price change when `price_date` does not change** (2026-12-05) — `db.insert_price` (`db.py:440`) writes `ON CONFLICT(product_id, store_id, price_date) DO UPDATE SET last_checked_at`, so the new price goes only to `prices_current`, and `prices` keeps the old price. Sample (8 basket products, VPS restore 2026-12-05): 471 of 29,922 current rows (1.6 %) differ from the history row with the same `price_date`. Fix option: on conflict, also update `price`/`promo`, or key history on `fetched_at`. Analytics work around it (`docs/briefs/2026-12-05-local-analytics.md`, fact 6).
@@ -252,3 +257,7 @@ Context: `/` on the VPS was 90% full; the API move needs ~4 GB free. Already don
 - [x] **Sentinel propagation re-inserts deleted history rows** (fixed 2026-11-20, `b5d7e56`; measuring the propagated share is still open) — `db.propagate_network_prices` does `INSERT OR IGNORE INTO prices … FROM prices_current` keyed on product×store×price_date. After the 2026-10-29 slim it re-inserted ~3.5M rows with price_date Apr–Aug (fetched_at 2026-10-30; KAUFLAND/PENNY/LIDL). Any retention job keyed on price_date will churn the same way. Make it change-based (compare with the target's `prices_current`) before automating retention. Also measure how much of the ~370k rows/day are propagated copies, not observations: Tier-A networks are ~55% of rows written 2026-11-13…20.
 - [x] ~~Add `fetch-gas-prices.log` to logrotate~~ (2026-11-20, brief item 5): not needed. `scripts/logrotate.conf` matches `data/logs/*.log` with `size 50M`, and the file was 38 MB, below the threshold.
 - [ ] **8 pre-existing test failures in `tests/test_audit_pipeline.py`** (suppressed/recovery-window tests: `result["suppressed"] == []`, `red is False`). They fail identically on `origin/main` and on `e00a393`, so they are not caused by the 2026-11-20 changes. Probably date-relative fixtures or the recovery-window logic drifted. Investigate.
+- [ ] check similar art, and data
+  - https://monitordepret.ro/
+  - https://radarpreturi.ro/
+  - https://zgarcit.ro

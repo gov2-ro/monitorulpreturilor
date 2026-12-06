@@ -346,6 +346,89 @@ def run_attr(db):
     log.info("attr: %d products, %d price-implausible, %d ambiguous, %.0fs", len(rows_out), nflag, len(amb), time.time() - t0)
 
 
+# ------------------------------------------------------------------ Open Food Facts match (no barcode in our data)
+OFF = os.path.join(ROOT, "data", "off", "off-ro.csv.gz")
+SZ_TOK = re.compile(r"\d+([.,]\d+)?\s*(kg|gr|g|ml|cl|l|buc|x)?\b", re.I)
+
+
+def _norm(t):
+    import unicodedata
+    return re.sub(r"[^a-z0-9 ]", " ", unicodedata.normalize("NFD", (t or "").lower()).encode("ascii", "ignore").decode())
+
+
+def _toks(name, brand_key=None):
+    out = []
+    for w in SZ_TOK.sub(" ", _norm(name)).split():
+        if len(w) >= 3 and w != "buc" and bkey(w) != brand_key:
+            out.append(w)
+    return out
+
+
+def run_off(db):
+    import csv, gzip
+    t0 = time.time()
+    csv.field_size_limit(10 ** 8)
+    idx = defaultdict(list)       # (brand key, base) -> [(qty, tokens, code)]
+    keep = []
+    n_off = n_idx = 0
+    with gzip.open(OFF, "rt", encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
+            n_off += 1
+            keep.append(r)
+            pk = parse_pack(r["quantity"] or "")
+            if not pk or pk[3] == "loose_name" or not r["brands"]:
+                continue
+            nm = (r["product_name"] or "") + " " + (r["generic_name"] or "")
+            for b in r["brands"].split(","):
+                bk = bkey(b)
+                if bk:
+                    tk = _toks(nm, bk)
+                    if tk:
+                        idx[(bk, pk[1])].append((pk[0], tk, r["code"]))
+                        n_idx += 1
+    log.info("OFF: %d Romanian rows, %d brand+pack+name entries", n_off, n_idx)
+    db.executescript("DROP TABLE IF EXISTS off_match; CREATE TABLE off_match(product_id INTEGER PRIMARY KEY, code TEXT, score REAL, rule TEXT);"
+                     "DROP TABLE IF EXISTS off_attr; CREATE TABLE off_attr(code TEXT PRIMARY KEY, name TEXT, brand TEXT, quantity TEXT, nutriscore TEXT,"
+                     " nova INT, ecoscore TEXT, origins TEXT, manufacturing TEXT, labels TEXT, kcal REAL, protein REAL, fat REAL, sugars REAL, salt REAL);")
+    prods = db.execute("SELECT a.product_id, d.name, a.brand, a.qty, a.unit_base FROM products_attr a JOIN products_dim d USING(product_id)"
+                       " WHERE a.brand IS NOT NULL AND a.qty IS NOT NULL AND a.confidence IN ('high','medium')").fetchall()
+    out = []
+    for pid, name, brand, qty, base in prods:
+        bk = bkey(brand)
+        cands = idx.get((bk, base))
+        if not cands:
+            continue
+        mine = _toks(name, bk)
+        if not mine:
+            continue
+        best = []
+        for q, tk, code in cands:
+            if abs(q - qty) / qty > 0.02:
+                continue
+            m = sum(1 for w in mine if any(w == o or (len(w) >= 4 and (o.startswith(w) or (len(o) >= 4 and w.startswith(o)))) for o in tk))
+            sc = m / len(mine)
+            if m >= 1 and sc >= 0.6:
+                best.append((sc, code))
+        if not best:
+            continue
+        best.sort(reverse=True)
+        if len(best) > 1 and best[1][0] >= best[0][0] - 0.15 and best[1][1] != best[0][1]:
+            continue      # two OFF products fit equally well
+        out.append((pid, best[0][1], round(best[0][0], 2), "brand+pack+name"))
+    db.executemany("INSERT INTO off_match VALUES(?,?,?,?)", out)
+    codes = {c for _, c, _, _ in out}
+    rows = []
+    fl = lambda x: float(x) if x not in ("", None) else None
+    for r in keep:
+        if r["code"] in codes:
+            rows.append((r["code"], r["product_name"], r["brands"], r["quantity"], r["nutriscore_grade"], int(r["nova_group"]) if r["nova_group"].isdigit() else None,
+                         r["environmental_score_grade"], r["origins"], r["manufacturing_places"], r["labels_tags"], fl(r["energy-kcal_100g"]),
+                         fl(r["proteins_100g"]), fl(r["fat_100g"]), fl(r["sugars_100g"]), fl(r["salt_100g"])))
+    db.executemany("INSERT OR REPLACE INTO off_attr VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    db.commit()
+    log.info("OFF match: %d products matched to %d OFF codes, %.0fs", len(out), len(codes), time.time() - t0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="/Volumes/DCx2/tmp/prices-full-merge.db")
@@ -353,6 +436,7 @@ def main():
     ap.add_argument("--scan", action="store_true")
     ap.add_argument("--attr", action="store_true")
     ap.add_argument("--posts", action="store_true")
+    ap.add_argument("--off", action="store_true")
     ap.add_argument("--limit-products", type=int)
     ap.add_argument("--limit-rows", type=int)
     ap.add_argument("--debug", action="store_true")
@@ -365,6 +449,8 @@ def main():
         run_posts(db, a.limit_products)
     if a.attr:
         run_attr(db)
+    if a.off:
+        run_off(db)
 
 
 if __name__ == "__main__":
