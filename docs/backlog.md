@@ -89,6 +89,12 @@ Health check was GREEN but the pipeline had no durability safety net. Found: `da
 - [ ] **Analytics: Mega has no promo flag** (promo share 0 %). Check the Mega parser or accept it as a source limit.
 - [ ] **Analytics: re-check tier A/B/C** (Penny 64 %, Lidl 67 % within 1 %) against propagated copies; thresholds may need a store-weighted spread.
 - [ ] **Analytics: category names** repeat ("Altele"); map to a parent category for the top-12 lists.
+- [x] **Analytics level 2** (2026-12-06) — products, geography, availability: `docs/briefs/2026-12-06-analytics-level2.md`, findings `docs/analytics-level2-findings.md`.
+- [ ] **Analytics: one product id holds several packs** (2026-12-06) — e.g. 1010550 "Bere Blonda" (5,69 to 31 lei; promo discount −291 % at Kaufland) and "Salam De Iarna 400g" (+407 % in the savings list). Rule A hides some on product pages. Option: flag ids whose network medians differ more than 2× and drop them from the savings list.
+- [ ] **Analytics: delistings are not observable** (2026-12-06) — `db.propagate_last_checked` bumps `last_checked_at` for every product of a fetched store, so a removed product stays "active". Fix option (fetcher, needs the owner): bump only the products the API returned, or record `last_seen_at` per product-store.
+- [ ] **Analytics: Penny had no sentinel copies in Aug–Oct and Dec 2026** (2026-12-06) — `pass_stats` in `data/analytics-geo.db`. Check whether the frozen-date guard skipped propagation, and whether that is intended.
+- [ ] **Analytics: level 2 rebuild order** (2026-12-06) — after each `build_panel.py`: `build_json.py`, then `build_geo.py --db SRC --scan --derive` (~10 min, one source pass), then `build_json_l2.py` (~100 s).
+- [ ] **Analytics: truncation check uses today's stores** (2026-12-06) — the clustering of earlier months may differ (before the adaptive split). Recheck if store discovery changes much.
 
 ## Retail
 

@@ -38,3 +38,34 @@ Scope: products with the same `product_id` are the same item. The tool does not 
 - Zombie promos: a promo price that no fetch changed for months stays in `prices_current`. The 60-day promo rule removes them from `net_day`; `postings` keeps them.
 - Category names repeat; duplicates show "Name (Parent #id)".
 - Basket items without any price in the data get weight 0 (small samples only).
+
+## Level 2: products, geography, availability
+Code: `analytics/build_geo.py` (→ `data/analytics-geo.db`), `analytics/build_json_l2.py` (→ `produse.json`, `search-*.json`, `p/<id>.json`, `geografie.json`, `disponibilitate.json`, `judete.geojson`). Brief: `docs/briefs/2026-12-06-analytics-level2.md`. Findings: `docs/analytics-level2-findings.md`.
+Order: `build_panel.py` → `build_json.py` → `build_geo.py --db SRC --scan --derive` → `build_json_l2.py`.
+
+### Copies and read prices (Tier-A: Penny, Lidl, Kaufland, Supeco)
+- `build_geo.py --scan` reads `prices` once in rowid order. Sentinel propagation writes one block per network: the same network, store after store. A run of consecutive rows of one Tier-A network and one fetch pass that touches at least 30 % of the network's active stores (minimum 10) is a copy. Almost all API runs touch at most 13 stores of one network (Kaufland: 25 runs of 31–58 stores, 1,943 rows); copy runs touch 22–452.
+- The scan keeps the final state of each Tier-A store-product with a status: 2 = the last write is an API row; 1 = the last write is a copy and a later API row of the same store exists (an unchanged price writes no row, so the copy is confirmed); 0 = a copy that no read confirmed.
+- Tier-A store index (`store_ta`): regular prices with status ≥ 1, read in the last 30 days; reference = median of the same prices over the network's stores (≥ 3 stores); store index = 100 × geometric mean of price / reference; ≥ 50 products. `idx_all` uses every state, for comparison.
+- Non-Tier-A store index: `store_rel` of `build_panel.py` (Mondays of the last 30 days, ≥ 50 products here). The two indices use different windows; both have 100 = the network median.
+
+### Geography and town size
+- Population: `core-assets/data/geo/uat-populatie.csv` (RPL 2021), joined on `stores_dim.uat_id = siruta`. Buckets: < 5k, 5–20k, 20–100k, 100–300k, > 300k (only București). Rural = `tip = comuna`.
+- Format: from the store name (Profi "PROFI …" vs a locality name; Mega "MI" vs "SG" Shop&Go; Carrefour Express / Market / `type_name`).
+- County and bucket values: median of the store indices. Variance split: sum of squares of ln(index) between counties, between UATs inside a county, and inside a UAT.
+- Cheapest network present: the lowest national network level (median ratio, `retele.json`) among networks with a store in the UAT or county; population-weighted per bucket.
+- Truncation exposure: `fetch_prices._cluster_anchors` rerun on the active stores (population order). Pool = active stores inside an anchor's buffer. A store is "dense" if every buffer that covers it has a pool > 50.
+
+### Products
+- One file per panel product (`p/<id>.json`): weekly regular median per network (rule B: drop a network median outside 0.5–2.0 × the cross-network median of the week), all-price median, promo share, store counts.
+- Cheapest share: weeks where the network has the lowest regular median, over weeks with ≥ 2 networks (ties count for both).
+- Live store prices: postings live on the last day, regular, rule A (0.3–3.0 × the cross-network median of the last week). Stores with the same network and price are grouped.
+- Promo episode: a promo posting after a regular posting in the same store; counted once per network, start day and price (so copies count once). Discount = 1 − promo price / previous regular price. "Below" = promo price below the lowest regular median of the other networks that week.
+- Savings list: mean of the last 4 weekly regular medians per network; products with ≥ 3 networks; gap = max − min.
+- Search index: `search-<k>.json` shards (each < 300 KB); the page loads all shards and filters in the browser.
+
+### Availability
+- "Active" = a posting live on the last day. The source never records that a product is gone: `propagate_last_checked` moves `last_checked_at` for every product of every store in a fetched cluster. So active means "listed once, and the store is still fetched", not "on the shelf".
+- Breadth (non-Tier-A only): active stores / stores with an API row in the last 30 days. Tier-A breadth is a copy artefact (the sentinel's list is copied to every store).
+- New listings: first API row of a product in a network, per month. Delistings and product life are not measurable.
+- Classes: "peste tot" = ≥ 5 networks and median non-Tier-A breadth ≥ 50 %; "multe rețele, puține magazine" = ≥ 5 networks, below 50 %; "2–4 rețele"; "o singură rețea".
