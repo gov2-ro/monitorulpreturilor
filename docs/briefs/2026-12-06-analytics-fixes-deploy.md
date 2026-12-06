@@ -54,7 +54,7 @@ Adapt the model in `tempo-ins-dump/scripts/deploy-static.sh`:
 - The script does a dry run by default. It uploads only with `--go`. Never run it with `--go`: the upload needs the owner's yes in session.
 - The host and the root come from `.env` (`ANALYTICS_SSH`, `ANALYTICS_ROOT`). Add the keys to `.env.example`, if the file exists, without values. Check that `.env` is gitignored.
 - The remote layout is `<root>/releases/<date>-<commit>/` and `<root>/current`, a symlink that the script switches atomically. The script keeps two releases.
-- Upload with `rsync -a --link-dest=<root>/current`. The site has more than 20,000 small files (179 MB), and the link avoids a full re-upload of unchanged files.
+- Upload each release as a full copy, as tempo does. Zeus says (2026-12-06): ins.gov2.ro ships 46k files / 748 MB this way, and nobody has tested `--link-dest` on DreamHost. Run one upload at a time, because DreamHost has a process limit. Copy the script into this repo; do not call it across repos.
 - Gate before the upload. The gate fails if:
   - an HTML page is missing;
   - `data/meta.json` is missing or older than the last commit of `analytics/`;
