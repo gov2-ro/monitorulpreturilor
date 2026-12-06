@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-06 — Analytics UI redesign
+- **Done:** rebuilt `analytics/site/` (six pages, `style.css`, `app.js`) to `docs/briefs/2026-12-06-analytics-ui-design.md` with the section 8 decisions. Tokens, Plex fonts, hatch for weak data, network chip filter (`#r=` in the URL), chart cards with a table view. Charts are plain SVG; the Plot library is gone. Every takeaway sentence is computed from the JSON. `build_json.py` now writes `meta.low_coverage_until` and network names in `calitate.json` `rule_shares`; reran it (no `build_panel.py`).
+- **Hard:** (1) Cora (median 96,4) is now cheaper than Penny (96,7), so the sentences name Cora. (2) The JSON has no store town; the extreme-store tables show network, county and type. (3) "Magazine active" and "Perechi" fall off in the last 3 days (right-censoring), so the page cuts trailing days that drop below 90 % of the recent median, not only one day. (4) The category heatmap only has geometric means; the median per category is not in the JSON.
+- **Later (Opus review):** `build_json.py` now adds the median of the ratios to each pair (third value) and each category cell; Rețele colours and takeaways use the median, the tooltip and table keep the geometric mean. Mega has no promo flag in the source, so its change rate includes promos (footnote added).
+- **Decided:** the "once per N months" headline uses total changes / total product-store days (6 months); Mega (0,33 per 30 days) drives the spread and should be checked. Heatmap colour is capped at 80 % of the diverging pole so the ink text stays readable. Cora promo depth and Mega promo share show "date insuficiente". Dropped: `Plot`, the panel-coverage chart, the basket jump dots.
+
+
 ### 2026-12-06 — Analytics final run on the merged full history; chain-index bug fixed
 - **Done:** ran `analytics/build_panel.py` on `/Volumes/DCx2/tmp/prices-full-merge.db` (67.4M price rows, verified by mp-local-0512), then `fetch_official_cpi.py --db data/analytics.db` and `build_json.py`. Time: 02:39–03:22 (about 40 min). `data/analytics.db` is 1.7 GB. All six pages render with no console errors.
 - **Hard:** the first output showed the chained index falling 2–5 % a month (about −20 % since May). Cause: `build_json.build_cost` divided the all-postings median of week t (`net_day.p_med`, promos included) by the regular-price median of week t−1 (`nd`). Promo prices are lower, so every weekly step leaned down. This bug came in with v1.3. Fix: join `nd` on both sides (one word). After the fix, the chain matches the monthly fixed panel (+0.0 to +0.4 % a month) and a direct comparison against the base week (+0.9 % from 2026-04-27 to the end of November).

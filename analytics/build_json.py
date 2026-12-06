@@ -53,6 +53,10 @@ def pct(sorted_v, q):
     return sorted_v[lo] + (sorted_v[hi] - sorted_v[lo]) * (i - lo)
 
 
+# Weeks before this day have low collection coverage (UI hatches them). See docs/analytics-methods.md.
+LOW_COVERAGE_UNTIL = "2026-09-28"
+
+
 def nname(n):
     return nets.short(n)
 
@@ -329,13 +333,17 @@ def build_retele(db, cname_map):
             if a == b:
                 continue
             s = c = 0
+            rr = []
             for d in cur.values():
                 if a in d and b in d:
                     s += math.log(d[a] / d[b])
                     c += 1
+                    rr.append(d[a] / d[b])
             if c >= 30:
-                pair[f"{a}|{b}"] = [round((math.exp(s / c) - 1) * 100, 1), c]
+                # [geometric mean %, n, median of the ratios %]
+                pair[f"{a}|{b}"] = [round((math.exp(s / c) - 1) * 100, 1), c, round((median(rr) - 1) * 100, 1)]
     catS, catN = defaultdict(float), defaultdict(int)
+    catR = defaultdict(list)
     catTot = defaultdict(int)
     for pid, d in cur.items():
         if len(d) < 2:
@@ -344,12 +352,13 @@ def build_retele(db, cname_map):
         for net, p in d.items():
             catS[(categ.get(pid), net)] += math.log(p / cm)
             catN[(categ.get(pid), net)] += 1
+            catR[(categ.get(pid), net)].append(p / cm)
             catTot[categ.get(pid)] += 1
     top = [c for c, _ in sorted(catTot.items(), key=lambda x: -x[1])[:12]]
     bycat = []
     for c in top:
         bycat.append({"categ": clabel(c),
-                      "levels": {net: [round(100 * math.exp(catS[(c, net)] / catN[(c, net)]), 1), catN[(c, net)]]
+                      "levels": {net: [round(100 * math.exp(catS[(c, net)] / catN[(c, net)]), 1), catN[(c, net)], round(100 * median(catR[(c, net)]), 1)]
                                  for net in nlist if catN.get((c, net), 0) >= 15}})
     overall_latest = {}
     S, N = defaultdict(float), defaultdict(int)
@@ -595,7 +604,8 @@ def build_quality(db, meta, cost, ruleb):
         "rule_b": ruleb,
         "posts_per_day": posts_day, "active_pairs_per_day": cover, "panel_per_week": panel,
         "stores_active_per_day": stores_day,
-        "rule_shares": json.loads(meta.get("stage_rule_shares", "{}")),
+        "rule_shares": {(k if k == "null" else nname(k)): v
+                        for k, v in json.loads(meta.get("stage_rule_shares", "{}")).items()},
         "counters": json.loads(meta.get("counters", "{}")),
         "net_day_stats": json.loads(meta.get("net_day_stats", "{}")),
         "meta": {k: meta[k] for k in ("source", "built_at", "min_start_day", "max_end_day_exclusive", "net_day_grain",
@@ -680,7 +690,7 @@ def main():
     write(a.out, "variabilitate.json", var)
     write(a.out, "calitate.json", build_quality(db, meta, cost, ruleb))
     write(a.out, "meta.json", {"built_at": meta.get("built_at"), "source": os.path.basename(meta.get("source", "")),
-                               "last_day": day_str(maxend - 1), "limit_products": None if meta.get("limit_products") in (None, "None") else meta["limit_products"]})
+                               "last_day": day_str(maxend - 1), "low_coverage_until": LOW_COVERAGE_UNTIL, "limit_products": None if meta.get("limit_products") in (None, "None") else meta["limit_products"]})
     sanity(series, months, fixed_idx, cost, latest, cls, a.out)
 
 

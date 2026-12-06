@@ -1,55 +1,85 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Variabilitatea prețurilor</title><link rel="stylesheet" href="style.css"></head>
-<body><header class="top"></header><main>
-
-<h1>Variabilitatea prețurilor</h1>
-<p class="lead">Cât de des se schimbă un preț, în ce sens și cu cât. Promoția este un indicator al rețelei; nu avem prețul vechi.</p>
-<h2>Frecvența schimbărilor</h2>
-<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
-<h2>Creșteri și scăderi</h2>
-<figure><div class="chart" id="c2"></div><figcaption id="k2"></figcaption></figure>
-<h2>Mărimea schimbărilor</h2>
-<figure><div class="chart" id="c3"></div><figcaption id="k3"></figcaption></figure>
-<h2>Promoții</h2>
-<figure><div class="chart" id="c4"></div><figcaption id="k4"></figcaption></figure>
-<div class="tw" id="t4"></div>
-<h2>Dispersia prețurilor între magazinele unei rețele</h2>
-<figure><div class="chart" id="c5"></div><figcaption id="k5"></figcaption></figure>
-<h2>Categorii</h2><div class="tw" id="t6"></div>
-<h2>Cele mai volatile 50 de produse</h2><div class="tw" id="t7"></div><p class="cap" id="k7"></p>
-</main><footer id="foot"></footer>
+<title>Schimbări și promoții · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
-nav();
-get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
-(async () => { try {
+import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeMonths, esc } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const v = await get("variabilitate"), pn = v.per_network, N = Math.max(1, Math.round(changeMonths(v)));
+  main.append(opener(`Un preț din rețelele urmărite se schimbă în medie o dată la <mark>${N}</mark> ${N === 1 ? "lună" : "luni"}.`,
+    "Cât de des se schimbă un preț, în ce sens și cu cât. Prețurile sunt cele obișnuite, fără trecerile în și din promoție. Promoția este un indicator al rețelei; nu avem prețul vechi."));
+  main.append(chipRow());
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+  const byFreq = [...pn].sort((a, b) => b.changes_per_30d - a.changes_per_30d), hi = byFreq[0], lo = byFreq.at(-1), tot = pn.reduce((a, x) => a + x.n_changes, 0);
+  const tbl = (rows, cols, o) => table(rows, cols, o);
 
-const v = await get("variabilitate");
-const pn = v.per_network, dom = pn.map(x=>x.name);
-const hbar = (id, data, x, label, extra={}) => put(id, Plot.plot({width:W(),height:40+data.length*28,marginLeft:80,x:{grid:true,label,...extra},y:{label:null,domain:dom},
-  marks:[Plot.barX(data,{y:"name",x,fill:d=>netColor(d.name),tip:true}),Plot.ruleX([0])]}));
-hbar("c1", pn, "changes_per_30d", "schimbări de preț pe produs-magazin / 30 zile");
-cap("k1", "Pe produs-magazin, în toată perioada. Fără trecerile în și din promoție. n = " + pn.map(x=>x.name+" "+fmt.n(x.n_changes)).join(", ") + " schimbări.");
-hbar("c2", pn, "up_share", "ponderea creșterilor", {domain:[0,1]});
-cap("k2", "Restul sunt scăderi. 0,5 = echilibru.");
-const bl = v.bin_labels;
-const stack = pn.flatMap(x=>x.bins.map((s,i)=>({name:x.name,bin:bl[i],s})));
-put("c3", Plot.plot({width:W(),height:40+pn.length*28,marginLeft:80,x:{grid:true,label:"pondere din schimbări"},y:{label:null,domain:dom},color:{domain:bl,scheme:"YlOrRd",legend:true},
-  marks:[Plot.barX(stack,{y:"name",x:"s",fill:"bin",order:null,tip:true,title:d=>d.name+" "+d.bin+": "+fmt.p(d.s,0)})]}));
-cap("k3", "Mărimea schimbării relative a prețului.");
-const pm = v.promo_month.map(r=>({m:date(r[0]+"-01"),v:r[1],n:r[2]}));
-put("c4", Plot.plot({width:W(),height:220,y:{grid:true,label:"zile-produs-magazin în promoție",tickFormat:d=>fmt.p(d,0)},x:{label:null},marks:[Plot.lineY(pm,{x:"m",y:"v"}),Plot.dot(pm,{x:"m",y:"v",tip:true})]}));
-cap("k4", "Toate rețelele, pe lună. Luni cu cel puțin 100.000 de zile-produs-magazin.");
-put("t4", table(pn,[["Rețea",x=>x.name],["Pondere promoție",x=>fmt.p(x.promo_share)],["Adâncime promoție (preț promo / preț fără promo)",x=>x.promo_depth?fmt.p(x.promo_depth,0):"–"],["Intrări în promoție",x=>fmt.n(x.n_promo_starts)]]));
-const w = v.within_network_cv;
-put("c5", Plot.plot({width:W(),height:40+w.length*30,marginLeft:80,x:{grid:true,label:"coeficient de variație (preț între magazine)",tickFormat:d=>fmt.p(d,0)},y:{label:null,domain:w.map(x=>x.name)},
-  marks:[Plot.ruleY(w,{y:"name",x1:"p25",x2:"p90"}),Plot.dot(w,{y:"name",x:"p50",r:5,fill:x=>netColor(x.name),tip:true,title:x=>x.name+": mediană "+fmt.p(x.p50,1)+", n="+x.n_products}),Plot.dot(w,{y:"name",x:"p75",r:3,symbol:"cross",stroke:"currentColor"})]}));
-cap("k5", "Punct: mediana; cruce: percentila 75; linie: 25–90. Doar produse cu cel puțin 3 magazine în ultima săptămână. Pentru Penny, Lidl, Kaufland și Supeco valorile sunt subestimate (prețuri copiate).");
-put("t6", table(v.per_category,[["Categorie",x=>x.categ],["Schimbări / 30 zile",x=>fmt.d(x.changes_per_30d,3)],["Pondere promoție",x=>fmt.p(x.promo_share)],["Zile-pereche",x=>fmt.n(x.pair_days)]]));
-const spark = (s)=>{ const pts=s.map((y,i)=>({i,y})).filter(p=>p.y!=null); const sv=Plot.plot({width:140,height:28,axis:null,margin:2,marks:[Plot.lineY(pts,{x:"i",y:"y"})]}); return sv.outerHTML; };
-put("t7", table(v.top_volatile,[["Produs",x=>x.name||x.product_id],["CV",x=>fmt.p(x.cv,0)],["Rețele",x=>x.n_networks],["Evoluție",x=>spark(x.series)]]));
-cap("k7", "CV = abaterea standard / media prețului median al rețelei, ultimele 26 de săptămâni, minim 8 săptămâni și 2 rețele. Evoluția: media rețelelor, prima săptămână = 100.");
+  // 1. frequency
+  let e = sec("Cât de des se schimbă prețul");
+  chartCard(e, { title: "Schimbări de preț pe produs și magazin, în 30 de zile", take: `La ${hi.name}, prețurile se schimbă de ${fmt.d(hi.changes_per_30d / lo.changes_per_30d, 0)} ori mai des decât la ${lo.name}.`,
+    foot: `n = ${rng(pn.map((x) => x.n_changes))} schimbări pe rețea (${fmt.n(tot)} în total) · toată perioada, fără trecerile în și din promoție · 0,1 înseamnă o schimbare la 10 luni. La Mega sursa nu marchează promoțiile; schimbările includ și promoții.`,
+    draw: (host, w) => barRows(host, w, { rows: byFreq.map((x) => ({ name: x.name, v: x.changes_per_30d, tip: [x.name, fmt.d(x.changes_per_30d, 3) + " schimbări în 30 de zile", "n = " + fmt.n(x.n_changes) + " schimbări"] })), max: Math.ceil(hi.changes_per_30d * 10) / 10, fmtV: (z) => fmt.d(z, 2), tickFmt: (z) => fmt.d(z, 1), label: "Frecvența schimbărilor" }),
+    tableNode: tbl(byFreq, [["Rețea", (x) => x.name], ["Schimbări în 30 de zile", (x) => fmt.d(x.changes_per_30d, 3), "n"], ["Schimbări (n)", (x) => fmt.n(x.n_changes), "n"], ["Zile produs-magazin", (x) => fmt.n(x.pair_days), "n"]]) });
 
-} catch (e) { fail(e); } })();
+  // 2. up or down
+  e = sec("În sus sau în jos");
+  const byUp = [...byFreq].sort((a, b) => b.up_share - a.up_share), uHi = byUp[0], uLo = byUp.at(-1);
+  chartCard(e, { title: "Ponderea scăderilor și a creșterilor", take: `Creșterile sunt ${fmt.sh(uHi.up_share)} dintre schimbări la ${uHi.name} și ${fmt.sh(uLo.up_share)} la ${uLo.name}.`.replace(/(\d) %/g, "$1 %"),
+    foot: `n = ${rng(pn.map((x) => x.n_changes))} schimbări pe rețea · linia centrală: 50 %, echilibru între scăderi și creșteri.`,
+    draw: (host, w) => stackRows(host, w, { mid: 0.5, midLabel: "50 %", label: "Scăderi și creșteri", rightW: 8,
+      legend: [{ fill: "var(--div-lo)", label: "scăderi" }, { fill: "var(--div-hi)", label: "creșteri" }],
+      rows: byFreq.map((x) => ({ name: x.name, segs: [{ v: 1 - x.up_share, fill: "var(--div-lo)", tx: "var(--page)", tip: [x.name, "scăderi: " + fmt.sh(1 - x.up_share, 1), "n = " + fmt.n(x.n_changes)] }, { v: x.up_share, fill: "var(--div-hi)", tx: "var(--page)", tip: [x.name, "creșteri: " + fmt.sh(x.up_share, 1), "n = " + fmt.n(x.n_changes)] }] })) }),
+    tableNode: tbl(byFreq, [["Rețea", (x) => x.name], ["Scăderi", (x) => fmt.sh(1 - x.up_share, 1), "n"], ["Creșteri", (x) => fmt.sh(x.up_share, 1), "n"], ["Schimbări (n)", (x) => fmt.n(x.n_changes), "n"]]) });
+
+  // 3. size of changes: 4 bins from 7
+  e = sec("Cât de mari sunt schimbările");
+  const bl = v.bin_labels, b4 = (x) => [x.bins[0] + x.bins[1], x.bins[2] + x.bins[3], x.bins[4], x.bins[5] + x.bins[6]], n4 = ["sub 2 %", "2–10 %", "10–20 %", "peste 20 %"];
+  const ramp = [1, 3, 5, 7].map((k) => [`var(--o${k})`, `var(--o${k}t)`]), big = [...pn].sort((a, b) => (b4(b)[2] + b4(b)[3]) - (b4(a)[2] + b4(a)[3]))[0];
+  chartCard(e, { title: "Mărimea schimbărilor de preț", take: `La ${big.name}, ${fmt.sh(b4(big)[2] + b4(big)[3])} dintre schimbări depășesc 10 %.`.replace(/(\d) %/g, "$1 %"),
+    foot: `n = ${rng(pn.map((x) => x.n_changes))} schimbări pe rețea · schimbarea relativă a prețului · detaliul pe 7 intervale este în tabel.`,
+    draw: (host, w) => stackRows(host, w, { label: "Mărimea schimbărilor", rightW: 8, legend: ramp.map((r, k) => ({ fill: r[0], label: n4[k] })),
+      rows: byFreq.map((x) => ({ name: x.name, segs: b4(x).map((z, k) => ({ v: z, fill: ramp[k][0], tx: ramp[k][1], tip: [x.name, `${n4[k]}: ${fmt.sh(z, 1)}`, "n = " + fmt.n(x.n_changes)] })) })) }),
+    tableNode: tbl(byFreq, [["Rețea", (x) => x.name], ...bl.map((l, k) => [l, (x) => fmt.sh(x.bins[k], 1), "n"])]) });
+
+  // 4. promotions
+  e = sec("Promoții");
+  const okShare = (x) => x.n_promo_starts > 0, okDepth = (x) => x.promo_depth != null && x.promo_depth < 1 && x.n_promo_starts > 0;
+  const bad = [...new Set(pn.filter((x) => !okShare(x) || !okDepth(x)).map((x) => x.name))];
+  const pmr = v.promo_month.map((r) => ({ m: r[0], v: r[1], n: r[2] })), med = [...pmr.map((r) => r.n)].sort((a, b) => a - b)[pmr.length >> 1], pm = pmr.filter((r) => r.n > med * 0.2);
+  const shr = pn.filter(okShare).sort((a, b) => b.promo_share - a.promo_share), dep = pn.filter(okDepth).sort((a, b) => a.promo_depth - b.promo_depth);
+  const red = (x) => (1 - x.promo_depth) * 100;
+  chartCard(e, { title: "Promoții: cât de des și cât de mari", take: `${shr[0].name} are cea mai mare pondere de promoții (${fmt.sh(shr[0].promo_share)}); reducerea medie cea mai mare este la ${dep[0].name} (${fmt.pct(red(dep[0]), 0)}).`,
+    foot: `Pondere = zile produs-magazin în promoție, din toate zilele observate · reducere medie = 100 − (preț promoțional / preț obișnuit anterior) · n = ${rng(pn.filter(okShare).map((x) => x.n_promo_starts))} intrări în promoție pe rețea · promoțiile mai lungi de 60 de zile sunt tăiate la 60.` +
+      (bad.length ? ` Date insuficiente: ${bad.map((n) => { const x = pn.find((q) => q.name === n); return n + (!okShare(x) ? " (nicio promoție în date)" : " (prețul promoțional apare peste cel obișnuit, reducerea nu se poate calcula)"); }).join("; ")}.` : "") +
+      " Linia de jos: toate rețelele, luni complete.",
+    draw: (host, w) => {
+      const two = w >= 900, pw = two ? Math.floor((w - 24) / 2) : w, g = h("div", { class: "duo", style: two ? `grid-template-columns:${pw}px ${pw}px` : "" }); host.append(g);
+      const mk = (title, arr, val, fmtV, dom) => { const p = h("div", { class: "mini" }, [h("h4", {}, [h("span", { style: "color:var(--ink)", text: title })])]); g.append(p);
+        const rows = arr.map((x) => (val(x) == null ? { name: x.name, v: null } : { name: x.name, v: val(x), n: x.n_promo_starts, color: netColor(x.name), tip: [x.name, fmtV(val(x)), "n = " + fmt.n(x.n_promo_starts) + " intrări în promoție"] }));
+        const ex = pn.filter((q) => !arr.includes(q)).map((q) => ({ name: q.name, v: null })); dotPlot(p, pw, { rows: [...rows, ...ex], domain: dom, fmtV, noValue: false, showN: false, label: title }); };
+      const sMax = Math.ceil(Math.max(...shr.map((x) => x.promo_share * 100)) / 5) * 5, dMax = Math.ceil(Math.max(...dep.map(red)) / 5) * 5 || 5;
+      mk("Ponderea zilelor în promoție", shr, (x) => x.promo_share * 100, (z) => fmt.pct(z, 1), [0, sMax]);
+      mk("Reducerea medie la promoție", dep, (x) => red(x), (z) => fmt.pct(z, 0), [0, dMax]);
+      const lp = h("div", { style: "margin-top:24px" }, [h("h4", { class: "lbl", style: "font:600 14px var(--f-data)", text: "Ponderea zilelor în promoție, pe lună (toate rețelele)" })]); host.append(lp);
+      lineChart(lp, w, { x: pm.map((r) => date(r.m + "-01").getTime()), series: [{ v: pm.map((r) => r.v * 100), n: pm.map((r) => r.n), color: "var(--ink)", name: "Promoții" }], zero: true, h: 130, compact: true, end: true, fmtV: (z) => fmt.pct(z, 1), label: "Promoții pe lună" }); },
+    tableNode: tbl(byFreq, [["Rețea", (x) => x.name], ["Pondere promoție", (x) => (okShare(x) ? fmt.sh(x.promo_share, 1) : "date insuficiente"), "n"], ["Reducere medie", (x) => (okDepth(x) ? fmt.pct(red(x), 1) : "date insuficiente"), "n"], ["Intrări în promoție", (x) => fmt.n(x.n_promo_starts), "n"]]) });
+
+  // 5. most volatile products; 6. categories
+  const tcard = (parent, title, take, tnode, foot) => parent.append(h("figure", { class: "cc" }, [h("h3", { text: title }), take ? h("p", { class: "take", text: take }) : null, h("div", { class: "plot" }, tnode), h("p", { class: "foot", html: foot })]));
+  e = sec("Produsele cu cele mai mari variații");
+  const tv = v.top_volatile;
+  tcard(e, "Cele mai volatile produse", `${tv[0].name || "Produs " + tv[0].product_id} are cea mai mare variație (CV ${fmt.sh(tv[0].cv)}).`.replace(/(\d) %/g, "$1 %"),
+    tbl(tv, [["Produs", (x) => esc(x.name || "produs " + x.product_id)], ["CV", (x) => fmt.sh(x.cv, 0), "n"], ["Rețele", (x) => x.n_networks, "n"], ["Evoluție", (x) => sparkline(x.series)]], { limit: 15 }),
+    `CV = abaterea standard / media prețului median al rețelei · ${v.top_weeks.length} săptămâni (${v.top_weeks[0].split("-").reverse().slice(0, 2).join(".")}–${v.top_weeks.at(-1).split("-").reverse().join(".")}), minimum 8 săptămâni și 2 rețele · evoluția: media rețelelor, prima săptămână = 100; ultimul punct este marcat.`);
+  e = sec("Pe categorii");
+  const pc = [...v.per_category];
+  tcard(e, "Schimbări și promoții pe categorii", `${pc[0].categ} are cele mai frecvente schimbări (${fmt.d(pc[0].changes_per_30d, 2)} în 30 de zile).`,
+    tbl(pc, [["Categorie", (x) => esc(x.categ)], ["Schimbări în 30 de zile", (x) => fmt.d(x.changes_per_30d, 2), "n"], ["Pondere promoție", (x) => fmt.sh(x.promo_share, 1), "n"], ["Zile produs-magazin", (x) => fmt.n(x.pair_days), "n"]], { limit: 10 }),
+    `n = zile produs-magazin, toate rețelele · ${pc.length} categorii.`);
+  applySel();
+} catch (e) { fail(e); }
 </script></body></html>

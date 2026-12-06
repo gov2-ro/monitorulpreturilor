@@ -1,38 +1,87 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Diferențe între magazine</title><link rel="stylesheet" href="style.css"></head>
-<body><header class="top"></header><main>
-
-<h1>Diferențe între magazine</h1>
-<p class="lead">Pentru fiecare magazin comparăm prețul cu mediana rețelei, pe aceleași produse, în ultimele 30 de zile. 100 înseamnă mediana rețelei.</p>
-<div class="warn" id="warn"></div>
-<h2>Distribuția pe rețele</h2>
-<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
-<h2>Uniformă sau regională?</h2><div class="tw" id="t2"></div><p class="cap" id="k2"></p>
-<h2>Județe</h2>
-<figure><div class="chart" id="c3"></div><figcaption id="k3"></figcaption></figure>
-<h2>Magazine extreme</h2><div class="grid"><div><h3>Cele mai ieftine</h3><div id="t4"></div></div><div><h3>Cele mai scumpe</h3><div id="t5"></div></div></div>
-</main><footer id="foot"></footer>
+<title>Magazine · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
-nav();
-get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
-(async () => { try {
+import { h, s, fmt, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, lin, niceTicks, netColor, NETS, COPIED, rng } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
+try {
+  const m = await get("magazine"), cl = Object.fromEntries(m.classification.map((c) => [c.name, c]));
+  const byVar = [...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10), calm = [...m.classification].filter((c) => !c.tier_a_caveat).sort((a, b) => a.share_gt_10 - b.share_gt_10)[0];
+  main.append(opener(`La ${byVar[0].name} și ${byVar[1].name}, prețul aceluiași produs diferă de la un magazin la altul; la ${calm.name} aproape deloc.`,
+    `Pentru fiecare magazin comparăm prețul cu mediana rețelei, pe aceleași produse, în ultimele 30 de zile. 100 înseamnă mediana rețelei. ${fmt.n(m.n_stores)} de magazine, fiecare cu cel puțin 30 de produse.`));
+  main.append(callout("Atenție la citire:", m.caveat_tier_a));
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+  const dist = [...m.distribution].sort((a, b) => (b.p75 - b.p25) - (a.p75 - a.p25));
 
-const m = await get("magazine");
-document.getElementById("warn").textContent = m.caveat_tier_a;
-const d = m.distribution.map(x=>({...x, label: x.name + (x.tier_a_caveat?" *":"")}));
-put("c1", Plot.plot({width:W(),height:60+d.length*30,marginLeft:90,x:{grid:true,label:"preț magazin / mediana rețelei (100)"},y:{label:null,domain:d.map(x=>x.label)},
-  marks:[Plot.ruleX([100],{strokeDasharray:"3,3"}),Plot.ruleY(d,{y:"label",x1:"p5",x2:"p95"}),Plot.barX(d,{y:"label",x1:"p25",x2:"p75",fill:x=>netColor(x.name),fillOpacity:.8,tip:true,title:x=>x.name+": mediană "+fmt.d(x.p50)+", n="+x.n_stores}),Plot.tickX(d,{y:"label",x:"p50",stroke:"currentColor",strokeWidth:2})]}));
-cap("k1", `Bara: percentilele 25–75; linia: 5–95; tăietura: mediana. Magazine: ${fmt.n(m.n_stores)} (minim 30 de produse fiecare). * = prețuri parțial copiate, diferențele sunt subestimate.`);
-put("t2", table(m.classification,[["Rețea",x=>x.name+(x.tier_a_caveat?" *":"")],["Produse",x=>fmt.n(x.n_products)],["Spread ≤ 1%",x=>fmt.p(x.share_le_1,0)],["Spread ≤ 5%",x=>fmt.p(x.share_le_5,0)],["Spread > 10%",x=>fmt.p(x.share_gt_10,0)],["Clasă",x=>x.tier+" · "+x.label]]));
-cap("k2", "Clasa A (uniformă): peste 80% din produse au spread ≤ 1%. Clasa C (regională): sub 50% ≤ 5% sau peste 20% > 10%. Restul: B (mixtă). Pragurile din analiza din 22.06.2026. Spread = (max − min) / min între magazinele rețelei, în ultima săptămână.");
-const cty = m.county;
-put("c3", Plot.plot({width:W(),height:40+cty.length*16,marginLeft:110,x:{grid:true,label:"mediană magazine (100 = mediana rețelei)",domain:[Math.min(90,...cty.map(c=>c.median)),Math.max(110,...cty.map(c=>c.median))]},y:{label:null,domain:cty.map(c=>c.county)},
-  marks:[Plot.ruleX([100]),Plot.dot(cty,{y:"county",x:"median",r:4,tip:true,title:c=>c.county+": "+fmt.d(c.median)+" (n="+c.n_stores+")"})]}));
-cap("k3", "Județe cu cel puțin 3 magazine. Toate rețelele la un loc.");
-const cols = [["Magazin",x=>x.network+" #"+x.store_id],["Județ",x=>x.county||"–"],["Raport",x=>fmt.d(x.rel)],["n",x=>x.n]];
-put("t4", table(m.cheapest_stores,cols)); put("t5", table(m.dearest_stores,cols));
+  // 1. range plot
+  let e = sec("Cât diferă magazinele aceleiași rețele");
+  const widest = dist[0];
+  chartCard(e, { title: "Cât diferă magazinele aceleiași rețele", take: `Cele mai răspândite prețuri: ${widest.name} (jumătate din magazine între ${fmt.d(widest.p25)} și ${fmt.d(widest.p75)}).`,
+    foot: `n = ${rng(dist.map((d) => d.n_stores))} magazine pe rețea · ultimele 30 de zile · bara: percentilele 25–75; linia: 5–95; tăietura: mediana · săgeata arată că valoarea depășește 90–110 (valoarea reală e scrisă lângă ea) · * prețuri parțial copiate: diferențele sunt subestimate.`,
+    draw: (host, w) => {
+      const phone = w < 640, lw = phone ? 84 : 100, rw = phone ? 56 : 80, rowH = 34, top = 18, H = top + dist.length * rowH + 22, [d0, d1] = [90, 110], X = lin(d0, d1, lw, w - rw), cx = (v) => X(Math.max(d0, Math.min(d1, v)));
+      const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": "Distribuția prețurilor magazinelor pe rețea" });
+      for (const v of niceTicks(d0, d1, phone ? 3 : 5)) svg.append(s("line", { x1: X(v), x2: X(v), y1: top, y2: H - 22, class: "grid" }), T(X(v), H - 6, fmt.d(v, 0), "tk", { "text-anchor": "middle" }));
+      svg.append(s("line", { x1: X(100), x2: X(100), y1: top - 4, y2: H - 22, stroke: "var(--ink-2)" }), T(X(100), 11, "mediana rețelei", "", { "text-anchor": "middle" }));
+      dist.forEach((d, i) => {
+        const y = top + i * rowH + rowH / 2 + 4, col = netColor(d.name), cp = d.tier_a_caveat, g = s("g", { "data-net": d.name });
+        const tip = [d.name, "mediană " + fmt.d(d.p50), `25–75 %: ${fmt.d(d.p25)}–${fmt.d(d.p75)}`, `5–95 %: ${fmt.d(d.p5)}–${fmt.d(d.p95)}`, "n = " + fmt.n(d.n_stores) + " magazine", cp ? "prețuri parțial copiate" : ""].filter(Boolean);
+        g.append(s("rect", { x: 0, y: y - rowH / 2 - 4, width: w, height: rowH, fill: "transparent", tip }), T(0, y + 1, d.name + (cp ? " *" : ""), "lbl"),
+          s("line", { x1: cx(d.p5), x2: cx(d.p95), y1: y - 4, y2: y - 4, stroke: "var(--axis)", "stroke-width": 2 }));
+        const bx = cx(d.p25), bw = Math.max(3, cx(d.p75) - bx);
+        g.append(s("rect", { x: bx, y: y - 8, width: bw, height: 8, fill: cp ? "var(--surface)" : col, stroke: col, "stroke-width": 1.5 }));
+        if (cp) g.append(s("rect", { x: bx, y: y - 8, width: bw, height: 8, fill: "url(#hatch)" }));
+        g.append(s("line", { x1: cx(d.p50), x2: cx(d.p50), y1: y - 13, y2: y + 1, stroke: "var(--ink)", "stroke-width": 2 }));
+        if (d.p5 < d0) g.append(s("path", { d: `M${X(d0) - 1} ${y - 4} l7 -4 v8 z`, fill: "var(--ink-2)" }), T(X(d0) + 10, y - 9, fmt.d(d.p5), "tk"));
+        if (d.p95 > d1) g.append(s("path", { d: `M${X(d1) + 1} ${y - 4} l-7 -4 v8 z`, fill: "var(--ink-2)" }), T(X(d1) - 10, y - 9, fmt.d(d.p95), "tk", { "text-anchor": "end" }));
+        g.append(T(w - rw + 10, y + 1, "n = " + fmt.n(d.n_stores), ""));
+        svg.append(g);
+      });
+      host.append(svg); },
+    tableNode: table(dist.map((d) => ({ ...d, _hatch: d.tier_a_caveat })), [["Rețea", (d) => d.name], ["Mediană", (d) => fmt.d(d.p50), "n"], ["25 %", (d) => fmt.d(d.p25), "n"], ["75 %", (d) => fmt.d(d.p75), "n"], ["5 %", (d) => fmt.d(d.p5), "n"], ["95 %", (d) => fmt.d(d.p95), "n"], ["Minim", (d) => fmt.d(d.min), "n"], ["Maxim", (d) => fmt.d(d.max), "n"], ["Magazine", (d) => fmt.n(d.n_stores), "n"]]) });
 
-} catch (e) { fail(e); } })();
+  // 2. uniform or regional
+  e = sec("Uniformă sau regională?");
+  const cls = dist.map((d) => cl[d.name]), pen = m.classification.filter((c) => c.tier_a_caveat && c.tier === "C");
+  const pc = pen.length ? callout("Limită:", `${pen.map((c) => c.name).join(", ")} ${pen.length > 1 ? "apar «regionale»" : "apare «regională»"} după prețurile pe care le vedem, dar o parte din prețurile din magazinele ${pen.length > 1 ? "acestor rețele" : "rețelei"} sunt copiate; diferențele reale pot fi altele.`) : null;
+  const ramp = [["var(--o1)", "var(--o1t)"], ["var(--o4)", "var(--o4t)"], ["var(--o7)", "var(--o7t)"]];
+  chartCard(e, { title: "Cât din produse diferă între magazine", callout: pc,
+    take: `La ${byVar[0].name}, ${fmt.sh(byVar[0].share_gt_10)} dintre produse diferă cu peste 10 % între magazine; la ${calm.name}, ${fmt.sh(calm.share_gt_10)}.`.replace(/(\d) %/g, "$1 %"),
+    foot: `n = ${rng(cls.map((c) => c.n_products))} produse pe rețea · ultima săptămână · diferența = (max − min) / min între magazinele rețelei. Uniformă: peste 80 % din produse au diferența ≤ 1 %. Regională: sub 50 % au ≤ 5 % sau peste 20 % au > 10 %. Mixtă: restul. Pragurile din analiza din 22.06.2026.`,
+    draw: (host, w) => stackRows(host, w, { label: "Pondere de produse după diferența de preț între magazine", rightW: w < 640 ? 66 : 90,
+      legend: [{ fill: ramp[0][0], label: "diferență ≤ 1 %" }, { fill: ramp[1][0], label: "1–10 %" }, { fill: ramp[2][0], label: "> 10 %" }],
+      rows: cls.map((c) => { const mid = Math.max(0, 1 - c.share_le_1 - c.share_gt_10), v = [c.share_le_1, mid, c.share_gt_10], nm = ["≤ 1 %", "1–10 %", "> 10 %"];
+        return { name: c.name, star: c.tier_a_caveat, right: c.label, segs: v.map((x, k) => ({ v: x, fill: ramp[k][0], tx: ramp[k][1], tip: [c.name, `diferență ${nm[k]}: ${fmt.sh(x, 1)} din produse`, "n = " + fmt.n(c.n_products) + " produse", c.tier_a_caveat ? "prețuri parțial copiate" : ""].filter(Boolean) })) }; }) }),
+    tableNode: table(cls.map((c) => ({ ...c, _hatch: c.tier_a_caveat })), [["Rețea", (c) => c.name], ["Produse", (c) => fmt.n(c.n_products), "n"], ["Diferență ≤ 1 %", (c) => fmt.sh(c.share_le_1, 1), "n"], ["≤ 5 %", (c) => fmt.sh(c.share_le_5, 1), "n"], ["> 10 %", (c) => fmt.sh(c.share_gt_10, 1), "n"], ["Clasă", (c) => c.label]]) });
+
+  // 3. counties
+  e = sec("Pe județe");
+  const ct = [...m.county].sort((a, b) => a.median - b.median); let all = false;
+  const btn = h("button", { class: "btn", type: "button", text: "Toate județele", onclick: () => { all = !all; btn.textContent = all ? "Doar extremele" : "Toate județele"; cc.redraw(); } });
+  const cc = chartCard(e, { title: "Prețul mediu al magazinelor, pe județ", controls: [btn],
+    take: `Cel mai ieftin: ${ct[0].county} (${fmt.d(ct[0].median)}); cel mai scump: ${ct.at(-1).county} (${fmt.d(ct.at(-1).median)}).`,
+    foot: `Mediana magazinelor din județ, față de mediana propriei rețele, toate rețelele la un loc · județe cu cel puțin 3 magazine · n = ${rng(ct.map((c) => c.n_stores))} magazine pe județ · ${all ? "toate cele " + ct.length + " județe" : "cele 5 mai ieftine și cele 5 mai scumpe"}.`,
+    draw: (host, w) => { const rows = (all ? ct : [...ct.slice(0, 5), ...ct.slice(-5)]).map((c) => ({ name: c.county, v: c.median, n: c.n_stores, tip: [c.county, fmt.d(c.median), "n = " + c.n_stores + " magazine"] }));
+      const lo = Math.min(98, Math.floor(ct[0].median)), hi = Math.max(102, Math.ceil(ct.at(-1).median));
+      dotPlot(host, w, { rows, domain: [lo, hi], ref: { v: 100, label: "mediana rețelei" }, showN: true, rowH: all ? 22 : 28, labelW: w < 640 ? 96 : 120, label: "Prețul magazinelor pe județ" }); },
+    tableNode: table(ct, [["Județ", (c) => c.county], ["Raport față de rețea", (c) => fmt.d(c.median), "n"], ["Magazine", (c) => fmt.n(c.n_stores), "n"]], { limit: 15 }) });
+
+  // 4. extreme stores
+  e = sec("Magazine la extreme");
+  const duo = h("div", { class: "duo" }); e.append(duo);
+  const lab = (x) => `${x.network}, ${x.county || "județ necunoscut"}`;
+  for (const [ttl, arr, word] of [["Cele mai ieftine magazine", m.cheapest_stores, "ieftin"], ["Cele mai scumpe magazine", m.dearest_stores, "scump"]]) {
+    const vis = arr.slice(0, 10).map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), a = arr[0];
+    duo.append(h("figure", { class: "cc" }, [h("h3", { text: ttl }), h("p", { class: "take", text: `Cel mai ${word}: ${lab(a)}, ${fmt.d(a.rel)} față de mediana rețelei.` }),
+      h("div", { class: "plot" }, table(vis, [["Magazin", (x) => lab(x)], ["Tip", (x) => x.type || "–"], ["Raport", (x) => fmt.d(x.rel), "n"], ["n", (x) => fmt.n(x.n), "n"]])),
+      h("p", { class: "foot", text: "Raport față de propria rețea, nu față de toate magazinele · n = produse comparate în magazin · ultimele 30 de zile." + (vis.some((x) => x._hatch) ? " Rândurile hașurate: prețuri parțial copiate." : "") }),
+      h("details", {}, [h("summary", { text: "Vezi datele ca tabel" }), table(arr.map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), [["Magazin", (x) => lab(x)], ["Cod magazin", (x) => x.store_id, "n"], ["Tip", (x) => x.type || "–"], ["Raport", (x) => fmt.d(x.rel), "n"], ["Produse comparate", (x) => fmt.n(x.n), "n"]])])]));
+  }
+} catch (e) { fail(e); }
 </script></body></html>

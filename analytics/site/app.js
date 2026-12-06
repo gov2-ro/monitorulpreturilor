@@ -1,39 +1,391 @@
-import * as Plot from "https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.16/+esm";
-export { Plot };
-const nf = (d) => new Intl.NumberFormat("ro-RO", { maximumFractionDigits: d, minimumFractionDigits: d });
+// Shared helpers: formatting, DOM, tooltip, network filter, chart card, table, charts.
+// No library: charts are plain SVG. Colours come from CSS variables, so dark mode follows the page.
+const NS = "http://www.w3.org/2000/svg";
+function mk(svg, tag, a, kids) {
+  const e = svg ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(a || {})) {
+    if (v == null || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k === "tip") e.setAttribute("data-tip", [].concat(v).join("\n"));
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of [].concat(kids || [])) if (c != null) e.append(c);
+  return e;
+}
+export const h = (t, a, k) => mk(0, t, a, k);
+export const s = (t, a, k) => mk(1, t, a, k);
+
+// ---------- formatting (Romanian) ----------
+const nfc = {};
+const nf = (d) => (nfc[d] ||= new Intl.NumberFormat("ro-RO", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }));
+const NB = " ";
 export const fmt = {
-  n: (x) => (x == null ? "–" : nf(0).format(x)),
-  d: (x, d = 1) => (x == null ? "–" : nf(d).format(x)),
-  p: (x, d = 1) => (x == null ? "–" : nf(d).format(x * 100) + "%"),
-  s: (x, d = 1) => (x == null ? "–" : (x > 0 ? "+" : "") + nf(d).format(x) + "%"),
+  n: (x) => (x == null ? "–" : String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")),
+  d: (x, d = 1) => (x == null ? "–" : nf(d).format(x).replace("-", "−")),
+  pct: (x, d = 1) => (x == null ? "–" : nf(d).format(x) + NB + "%"),
+  sh: (x, d = 0) => (x == null ? "–" : nf(d).format(x * 100) + NB + "%"), // share 0..1
+  sg: (x, d = 1) => (x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + nf(d).format(Math.abs(x)) + NB + "%"),
 };
-export const date = (s) => new Date(s + "T00:00:00Z");
-export const COLORS = { Auchan: "#1b9e77", Carrefour: "#3a6fd8", Cora: "#8c564b", Kaufland: "#d62728", Lidl: "#e6b800", Mega: "#9467bd", Penny: "#e377c2", Profi: "#ff7f0e", Selgros: "#7f7f7f", Supeco: "#17becf" };
-export const netColor = (n) => COLORS[n] || "#888";
+export const date = (iso) => new Date(iso + "T00:00:00Z");
+export const dmy = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4);
+const monF = new Intl.DateTimeFormat("ro-RO", { month: "short", timeZone: "UTC" });
+export const mon = (d) => monF.format(d).replace(".", "");
+const monL = new Intl.DateTimeFormat("ro-RO", { month: "long", timeZone: "UTC" });
+export const monLong = (d) => monL.format(d);
+export const NUMW = ["zero", "o", "două", "trei", "patru", "cinci", "șase", "șapte", "opt", "nouă", "zece", "unsprezece", "douăsprezece"];
+export const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------- networks ----------
+export const NETS = ["Auchan", "Carrefour", "Cora", "Kaufland", "Lidl", "Mega", "Penny", "Profi", "Supeco"];
+export const slug = (n) => n.toLowerCase();
+export const netColor = (n) => (NETS.includes(n) ? `var(--n-${slug(n)})` : "var(--b2b)");
+export const COPIED = ["Penny", "Lidl", "Kaufland", "Supeco"]; // prices partly copied (Tier A)
+
+// ---------- data ----------
 export async function get(name) {
   const r = await fetch("data/" + name + ".json");
   if (!r.ok) throw new Error(name + ": " + r.status);
   return r.json();
 }
-const PAGES = [["index.html", "Acasă"], ["cost.html", "Cost"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Variabilitate"], ["metodologie.html", "Metodologie"]];
-export function nav() {
-  const here = location.pathname.split("/").pop() || "index.html";
-  document.querySelector("header.top").innerHTML =
-    '<div class="in"><div class="brand">Prețuri · analiză locală</div><nav>' +
-    PAGES.map(([h, t]) => `<a href="${h}"${h === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
-    "</nav></div>";
-}
-export function put(id, node) { document.getElementById(id).replaceChildren(node); }
-export function cap(id, text) { document.getElementById(id).textContent = text; }
-export function table(rows, cols) {
-  const t = document.createElement("table");
-  t.innerHTML = "<thead><tr>" + cols.map((c) => `<th>${c[0]}</th>`).join("") + "</tr></thead><tbody>" +
-    rows.map((r) => "<tr>" + cols.map((c) => `<td>${c[1](r)}</td>`).join("") + "</tr>").join("") + "</tbody>";
-  const w = document.createElement("div"); w.className = "tw"; w.appendChild(t); return w;
-}
 export function fail(e) {
   console.error(e);
-  const m = document.querySelector("main"); const p = document.createElement("p");
-  p.className = "err"; p.textContent = "Datele nu s-au încărcat: " + e.message; m.prepend(p);
+  document.querySelector("main").prepend(h("p", { class: "err", text: "Datele nu s-au încărcat: " + e.message }));
 }
-export const W = () => Math.min(1008, document.documentElement.clientWidth - 32);
+
+// ---------- tooltip ----------
+const tipEl = h("div", { id: "tip", role: "tooltip" });
+export function showTip(lines, x, y) {
+  tipEl.replaceChildren(...[].concat(lines).map((l, i) => (i ? h("div", { text: l }) : h("b", { text: l }))));
+  tipEl.style.display = "block";
+  const r = tipEl.getBoundingClientRect();
+  tipEl.style.left = Math.max(4, Math.min(x + 12, innerWidth - r.width - 4)) + "px";
+  tipEl.style.top = (y + 16 + r.height > innerHeight ? y - r.height - 12 : y + 16) + "px";
+}
+export const hideTip = () => { tipEl.style.display = "none"; };
+function pointerTip(e) {
+  const t = e.target.closest?.("[data-tip]");
+  if (t) showTip(t.getAttribute("data-tip").split("\n"), e.clientX, e.clientY);
+  else if (!e.target.closest?.(".ov")) hideTip();
+}
+document.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") pointerTip(e); });
+document.addEventListener("pointerdown", pointerTip);
+document.addEventListener("scroll", hideTip, { passive: true });
+
+// ---------- network selection (URL hash #r=penny,mega) ----------
+export const sel = new Set();
+const readHash = () => {
+  sel.clear();
+  const m = /(?:^|[#&])r=([^&]*)/.exec(location.hash);
+  if (m) m[1].split(",").forEach((x) => { const n = NETS.find((q) => slug(q) === x); if (n) sel.add(n); });
+};
+export function applySel() {
+  for (const e of document.querySelectorAll("[data-net]")) e.classList.toggle("dim", sel.size > 0 && !sel.has(e.dataset.net));
+  for (const c of document.querySelectorAll(".chips")) {
+    c.classList.toggle("has", sel.size > 0);
+    for (const b of c.querySelectorAll("button[data-n]")) b.setAttribute("aria-pressed", sel.has(b.dataset.n));
+  }
+}
+const setHash = () => history.replaceState(null, "", sel.size ? "#r=" + [...sel].map(slug).join(",") : location.pathname + location.search);
+export function chipRow() {
+  const row = h("div", { class: "chips", role: "group", "aria-label": "Alege rețelele" });
+  row.append(h("button", { class: "chip all", type: "button", text: "Toate rețelele", onclick: () => { sel.clear(); setHash(); applySel(); } }));
+  for (const n of NETS) {
+    row.append(h("button", { class: "chip", type: "button", "data-n": n, "aria-pressed": "false", onclick: () => { sel.has(n) ? sel.delete(n) : sel.add(n); setHash(); applySel(); } },
+      [h("i", { style: `background:${netColor(n)}` }), n]));
+  }
+  return row;
+}
+// hover on a mark highlights it inside its own chart only
+document.addEventListener("pointerover", (e) => {
+  const t = e.target.closest?.("svg [data-net]"); if (!t) return;
+  const svg = t.ownerSVGElement; if (!svg) return;
+  for (const o of svg.querySelectorAll("[data-net]")) o.classList.toggle("hd", o.dataset.net !== t.dataset.net);
+});
+document.addEventListener("pointerout", (e) => {
+  const t = e.target.closest?.("svg [data-net]"); if (!t || !t.ownerSVGElement) return;
+  for (const o of t.ownerSVGElement.querySelectorAll(".hd")) o.classList.remove("hd");
+});
+
+// ---------- page shell ----------
+const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["metodologie.html", "Metodă și date"]];
+export const META = {};
+export async function boot() {
+  try { Object.assign(META, await get("meta")); } catch (e) { console.error(e); }
+  readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
+  const here = location.pathname.split("/").pop() || "index.html";
+  const top = document.querySelector("header.top");
+  top.append(h("div", { class: "wrap" }, [
+    h("div", { class: "l1" }, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
+    h("nav", { "aria-label": "Pagini" }, PAGES.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))),
+  ]));
+  document.querySelector("main").classList.add("wrap");
+  document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", {}, [
+    "Sursa: ", h("a", { href: "https://monitorulpreturilor.info", text: "monitorulpreturilor.info" }),
+    ` · ultima zi cu date: ${META.last_day ? dmy(META.last_day) : "–"} · construit la ${META.built_at ? dmy(META.built_at.slice(0, 10)) : "–"}`,
+    META.limit_products ? " · EȘANTION" : ""])]));
+  // shared hatch pattern for SVG (same geometry as the CSS hatch)
+  document.body.append(tipEl, s("svg", { width: 0, height: 0, style: "position:absolute", "aria-hidden": "true" },
+    s("defs", {}, s("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)" },
+      s("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "var(--axis)", "stroke-width": 1 })))));
+  return META;
+}
+export function opener(h1html, lead) {
+  return h("div", { class: "opener" }, [h("h1", { html: h1html }), lead ? h("p", { html: lead }) : null]);
+}
+export function callout(strong, text, cls = "") { return h("div", { class: "callout " + cls }, [h("b", { text: strong + " " }), text]); }
+export function kpi(label, value, ctx) {
+  // value like "96,7" or "+0,9 %": digits before the comma big, decimals and unit small
+  const m = /^([^,\s]*)(,\d+)?\s?(.*)$/.exec(value);
+  return h("div", { class: "kpi" }, [h("div", { class: "k", text: label }),
+    h("div", { class: "v" + (m[1].length > 6 ? " long" : "") }, [m[1], m[2] ? h("small", { text: m[2] }) : null, m[3] ? h("small", { text: NB + m[3] }) : null]),
+    h("div", { class: "c", text: ctx })]);
+}
+export function section(title, ...kids) { return h("section", {}, [h("h2", { text: title }), ...kids]); }
+
+// ---------- table ----------
+// cols: [header, fn(row) -> html, "n" for numeric]; row._hatch marks partly copied prices
+export function table(rows, cols, { limit = 0, hatchCol = 0 } = {}) {
+  const t = h("table", {}, [
+    h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: c[2] || "", text: c[0] })))),
+    h("tbody", {}, rows.map((r, i) => h("tr", limit && i >= limit ? { hidden: true } : {},
+      cols.map((c, j) => h("td", { class: (c[2] || "") + (r._hatch && j === hatchCol ? " hc" : ""), html: r._hatch && j === hatchCol ? `<span>${c[1](r)}</span>` : c[1](r) }))))),
+  ]);
+  const w = h("div", { class: "tw" }, t);
+  if (limit && rows.length > limit) {
+    const b = h("button", { class: "btn more", type: "button", text: `Arată toate (${rows.length})` });
+    b.onclick = () => {
+      const open = b.dataset.open !== "1"; b.dataset.open = open ? "1" : "";
+      t.querySelectorAll("tbody tr").forEach((tr, i) => { if (i >= limit) tr.hidden = !open; });
+      b.textContent = open ? "Arată mai puține" : `Arată toate (${rows.length})`;
+    };
+    return h("div", {}, [w, b]);
+  }
+  return w;
+}
+
+// ---------- chart card ----------
+const redraws = [];
+let lastW = innerWidth, tmr;
+addEventListener("resize", () => {
+  if (innerWidth === lastW) return;
+  lastW = innerWidth; clearTimeout(tmr);
+  tmr = setTimeout(() => { hideTip(); redraws.forEach((f) => f()); applySel(); }, 150);
+});
+// o: {title, take, foot, controls:[nodes], callout:node, draw(host,w), tableNode}
+export function chartCard(parent, o) {
+  const plot = h("div", { class: "plot" });
+  const take = o.take != null ? h("p", { class: "take", html: o.take }) : null;
+  const foot = h("p", { class: "foot", html: o.foot || "" });
+  const fig = h("figure", { class: "cc" }, [
+    h("h3", { text: o.title }), take, o.callout || null,
+    o.controls ? h("div", { class: "ctl" }, o.controls) : null,
+    plot, foot,
+    o.tableNode ? h("details", {}, [h("summary", { text: "Vezi datele ca tabel" }), o.tableNode]) : null]);
+  parent.append(fig);
+  const redraw = () => { plot.replaceChildren(); o.draw(plot, Math.floor(plot.clientWidth || 300)); applySel(); };
+  redraws.push(redraw); redraw();
+  return { fig, plot, redraw, setTake: (t) => take && (take.innerHTML = t), setFoot: (t) => (foot.innerHTML = t) };
+}
+
+// ---------- scales & ticks ----------
+export const lin = (d0, d1, r0, r1) => (v) => r0 + ((v - d0) / (d1 - d0 || 1)) * (r1 - r0);
+export function niceTicks(lo, hi, max = 5) {
+  const raw = (hi - lo) / Math.max(1, max - 1), p = 10 ** Math.floor(Math.log10(raw || 1));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw) || p * 10;
+  const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
+
+// y domain for index series: 98..104 by default; widen symmetrically around 100, never clip
+export function dom100(vals) {
+  const v = vals.filter((x) => x != null); let lo = 98, hi = 104;
+  if (v.length && (Math.min(...v) < lo || Math.max(...v) > hi)) { const m = Math.ceil(Math.max(100 - Math.min(...v), Math.max(...v) - 100)); lo = 100 - m; hi = 100 + m; }
+  return [lo, hi];
+}
+
+// ---------- time line chart ----------
+// o: {x:[ms], series:[{v,n,low,color,net,muted,name}], h, domain, hatchTo(ms), end:true, compact, zero, fmtV, ref, yFmt}
+export function lineChart(host, w, o) {
+  const phone = w < 640, H = o.h || 260;
+  const fv = o.fmtV || ((v) => fmt.d(v, 1));
+  const prim = [...o.series].reverse().find((q) => !q.muted) || o.series[0];
+  const m = { l: 30, r: 8, t: 8, b: 26 };
+  const all = o.series.flatMap((q) => q.v).filter((v) => v != null);
+  m.r = o.end ? 22 + 8.2 * Math.max(...o.series.filter((q) => !q.muted).map((q) => fv(q.v.filter((x) => x != null).at(-1)).length)) : 8;
+  let dom = o.domain || (o.zero ? [0, Math.max(...all) * 1.15] : dom100(all));
+  const yt = niceTicks(dom[0], dom[1], o.compact ? 3 : 5), yd = yt[1] - yt[0] < 1 ? 1 : 0;
+  const yl = (v) => (v === 0 ? "0" : dom[1] >= 1e6 ? fmt.d(v / 1e6, 0) + " mil." : dom[1] >= 1e4 ? fmt.d(v / 1e3, 0) + " mii" : fmt.d(v, yd)), yw = Math.max(...yt.map((v) => yl(v).length));
+  m.l = Math.max(30, yw * 7 + 12);
+  const fi = o.x.findIndex((_, i) => o.series.some((q) => q.v[i] != null));
+  const x0 = o.x[fi], x1 = o.x[o.x.length - 1];
+  const X = lin(x0, x1, m.l, w - m.r), Y = lin(dom[0], dom[1], H - m.b, m.t);
+  const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
+  // hatch band: weaker data
+  if (o.hatchTo && o.hatchTo > x0) {
+    const xe = X(Math.min(o.hatchTo, x1));
+    svg.append(s("rect", { x: m.l, y: m.t, width: Math.max(0, xe - m.l), height: H - m.b - m.t, fill: "url(#hatch)", opacity: 0.55 }));
+    const bw = xe - m.l, lab = o.compact ? "" : bw > 190 ? "acoperire redusă a colectării" : bw > 110 && !o.compact ? "acoperire redusă" : "";
+    if (lab) svg.append(s("rect", { x: m.l + 6, y: m.t + 4, width: lab.length * 6.4 + 8, height: 18, fill: "var(--surface)" }), txt(m.l + 10, m.t + 17, lab, "lbl"));
+  }
+  // y grid
+  for (const v of yt) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v), class: "grid" }), txt(m.l - 6, Y(v) + 4, yl(v), "tk", { "text-anchor": "end" }));
+  if (!o.zero && dom[0] < 100 && dom[1] > 100) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(100), y2: Y(100), class: "axl" }));
+  svg.append(s("line", { x1: m.l, x2: w - m.r, y1: H - m.b, y2: H - m.b, class: "axl" }));
+  // x ticks: first of month, at most 4 on a phone
+  const ticks = []; const d0 = new Date(x0);
+  for (let d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1)); d.getTime() <= x1; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) ticks.push(new Date(d));
+  const k = Math.ceil(ticks.length / (phone || o.compact ? 4 : 9));
+  ticks.forEach((d, i) => { if (i % k === 0) svg.append(txt(X(d.getTime()), H - 6, mon(d), "tk", { "text-anchor": "middle" })); });
+  // lines
+  for (const q of o.series) {
+    let d = "";
+    q.v.forEach((v, i) => { if (v == null) { return; } d += (i && q.v[i - 1] != null ? "L" : "M") + X(o.x[i]).toFixed(1) + " " + Y(v).toFixed(1); });
+    svg.append(s("path", { d, class: "ln", stroke: q.muted ? "var(--muted-series)" : q.color || "var(--ink)", "stroke-width": q.muted ? 1.5 : 2, "data-net": q.net }));
+  }
+  const last = prim.v.length - 1 - [...prim.v].reverse().findIndex((v) => v != null);
+  const lx = X(o.x[last]), ly = Y(prim.v[last]);
+  svg.append(s("circle", { cx: lx, cy: ly, r: 4, fill: prim.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 2 }));
+  if (o.end) svg.append(txt(lx + 8, ly + 5, fv(prim.v[last]), "val"));
+  // crosshair + tip, snapped to the nearest week
+  const cross = s("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink)", "stroke-width": 1, visibility: "hidden" });
+  const dot = s("circle", { r: 4, fill: "var(--ink)", visibility: "hidden" });
+  const valid = o.x.map((_, i) => i).filter((i) => prim.v[i] != null);
+  const ov = s("rect", { class: "ov", x: m.l, y: m.t, width: w - m.l - m.r, height: H - m.t - m.b });
+  const at = (e) => {
+    const r = svg.getBoundingClientRect(), px = e.clientX - r.left;
+    const i = valid.reduce((b, j) => (Math.abs(X(o.x[j]) - px) < Math.abs(X(o.x[b]) - px) ? j : b), valid[0]);
+    cross.setAttribute("x1", X(o.x[i])); cross.setAttribute("x2", X(o.x[i])); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", X(o.x[i])); dot.setAttribute("cy", Y(prim.v[i])); dot.setAttribute("visibility", "visible");
+    const lines = [dmy(new Date(o.x[i]).toISOString().slice(0, 10)), (prim.name ? prim.name + ": " : "") + fv(prim.v[i])];
+    if (prim.n) lines.push("n = " + fmt.n(prim.n[i]));
+    if ((o.hatchTo && o.x[i] < o.hatchTo) || prim.low?.[i]) lines.push("acoperire redusă");
+    showTip(lines, e.clientX, e.clientY);
+  };
+  const off = () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTip(); };
+  ov.addEventListener("pointermove", at); ov.addEventListener("pointerdown", at); ov.addEventListener("pointerleave", off);
+  svg.append(cross, dot, ov);
+  host.append(svg);
+  return svg;
+}
+
+// 3x3 small multiples (2 columns on a phone). items: [{net,title,value,series:[...]}]
+export function smallMultiples(host, w, o) {
+  const cols = w < 640 ? 2 : o.cols || 3, gap = 16, pw = Math.floor((w - gap * (cols - 1)) / cols);
+  const grid = h("div", { class: "grid-sm", style: `grid-template-columns:repeat(${cols},${pw}px)` });
+  host.append(grid);
+  for (const it of o.items) {
+    const p = h("div", { class: "mini", "data-net": it.net }, [h("h4", {}, [h("span", { class: "lbl", style: "color:var(--ink)", text: it.title }), h("span", { text: it.value || "" })])]);
+    grid.append(p);
+    lineChart(p, pw, { ...o.opts, series: it.series, compact: true, h: o.h || 150, x: o.x, domain: it.domain || o.domain, zero: o.zero, hatchTo: o.hatchTo, end: false, fmtV: it.fmtV || o.opts?.fmtV });
+  }
+}
+
+// ---------- dot plot: one row per item ----------
+// rows [{name,key?,v,v2?,n?,tip,color,star}], o {domain, ref:{v,label}, fmtV, showN, rowH, unit}
+export function dotPlot(host, w, o) {
+  const phone = w < 640, two = phone && o.showN, rowH = two ? 38 : o.rowH || 28;
+  const lw = o.labelW || (phone ? 76 : 100), rw = o.noValue ? 6 : phone ? 50 : o.showN ? 124 : 62, top = o.ref?.label ? 18 : 6, bot = 22;
+  const H = top + o.rows.length * rowH + bot, [d0, d1] = o.domain, X = lin(d0, d1, lw, w - rw);
+  const fv = o.fmtV || ((v) => fmt.d(v, 1));
+  const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
+  for (const v of niceTicks(d0, d1, phone ? 4 : 6)) svg.append(s("line", { x1: X(v), x2: X(v), y1: top, y2: H - bot, class: "grid" }), txt(X(v), H - 6, fmt.d(v, 0), "tk", { "text-anchor": "middle" }));
+  if (o.ref) svg.append(s("line", { x1: X(o.ref.v), x2: X(o.ref.v), y1: top - 4, y2: H - bot, stroke: "var(--ink-2)", "stroke-width": 1 }),
+    o.ref.label ? txt(X(o.ref.v), 11, o.ref.label, "", { "text-anchor": "middle" }) : null);
+  o.rows.forEach((r, i) => {
+    const y = top + i * rowH + rowH / 2, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null) });
+    g.append(s("rect", { x: 0, y: y - rowH / 2, width: w, height: rowH, fill: "transparent", tip: r.tip }));
+    g.append(txt(0, two ? y - 3 : y + 5, r.name + (r.star ? " *" : ""), "lbl"));
+    if (two && r.n != null) g.append(txt(0, y + 13, "n = " + fmt.n(r.n)));
+    if (r.v != null) {
+      if (r.v2 != null) g.append(s("line", { x1: X(r.v), x2: X(r.v2), y1: y, y2: y, stroke: "var(--axis)", "stroke-width": 2 }),
+        s("circle", { cx: X(r.v2), cy: y, r: 5, fill: "var(--surface)", stroke: r.color || "var(--ink)", "stroke-width": 2 }));
+      g.append(s("circle", { cx: X(r.v), cy: y, r: 6, fill: r.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }));
+      if (!o.noValue) {
+        g.append(txt(w - rw + 10, y + 5, fv(r.v), "val"));
+        if (!two && o.showN && r.n != null) g.append(txt(w - rw + 56, y + 5, "n = " + fmt.n(r.n)));
+      }
+    } else g.append(txt(X((d0 + d1) / 2), y + 5, r.empty || "date insuficiente", "", { "text-anchor": "middle" }));
+    svg.append(g);
+  });
+  host.append(svg); return svg;
+}
+
+// ---------- stacked rows (fractions) ----------
+// rows [{name,star,segs:[{v,fill,tx,tip}],right,net}], o {mid, legend:[{fill,label}], rowH}
+export function stackRows(host, w, o) {
+  const phone = w < 640, rowH = o.rowH || 30, lw = phone ? 78 : 100, rw = o.rightW ?? (phone ? 60 : 90), top = o.mid ? 14 : 4, H = top + o.rows.length * rowH + 4;
+  if (o.legend) host.append(h("div", { class: "chips", style: "margin-bottom:8px" }, o.legend.map((l) => h("span", { class: "chip", style: "cursor:default;height:28px" }, [h("i", { style: `background:${l.fill}` }), l.label]))));
+  const X = lin(0, 1, lw, w - rw), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
+  o.rows.forEach((r, i) => {
+    const y = top + i * rowH, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null) });
+    g.append(txt(0, y + rowH / 2 + 4, r.name + (r.star ? " *" : ""), "lbl"));
+    let acc = 0;
+    for (const sg of r.segs) {
+      const x = X(acc), wd = X(acc + sg.v) - x; acc += sg.v;
+      if (wd <= 0) continue;
+      g.append(s("rect", { x: x + 1, y: y + 4, width: Math.max(0, wd - 2), height: rowH - 8, fill: sg.fill, tip: sg.tip }));
+      if (wd > 40) g.append(s("text", { x: x + wd / 2, y: y + rowH / 2 + 4, "text-anchor": "middle", style: `fill:${sg.tx || "var(--ink)"}`, text: fmt.sh(sg.v, 0) }));
+    }
+    if (r.right) g.append(txt(w - rw + 8, y + rowH / 2 + 4, r.right, "lbl"));
+    svg.append(g);
+  });
+  if (o.mid) svg.append(s("line", { x1: X(o.mid), x2: X(o.mid), y1: top - 4, y2: H, stroke: "var(--ink)", "stroke-width": 1 }), txt(X(o.mid), 9, o.midLabel || "", "", { "text-anchor": "middle" }));
+  host.append(svg); return svg;
+}
+
+// ---------- horizontal bars (one ink colour: the value is not an identity) ----------
+export function barRows(host, w, o) {
+  const phone = w < 640, lw = phone ? 78 : 100, rw = 56, rowH = 28, H = o.rows.length * rowH + 22;
+  const X = lin(0, o.max, lw, w - rw), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
+  for (const v of niceTicks(0, o.max, phone ? 4 : 6)) svg.append(s("line", { x1: X(v), x2: X(v), y1: 0, y2: H - 22, class: "grid" }), txt(X(v), H - 6, o.tickFmt ? o.tickFmt(v) : fmt.d(v, 1), "tk", { "text-anchor": "middle" }));
+  o.rows.forEach((r, i) => {
+    const y = i * rowH, g = s("g", { "data-net": NETS.includes(r.name) ? r.name : null });
+    g.append(s("rect", { x: 0, y, width: w, height: rowH, fill: "transparent", tip: r.tip }), txt(0, y + 18, r.name, "lbl"),
+      s("rect", { x: lw, y: y + 5, width: Math.max(1, X(r.v) - lw), height: 18, rx: 0, fill: "var(--ink)", opacity: 0.8 }),
+      txt(X(r.v) + 6, y + 19, o.fmtV(r.v), "val"));
+    svg.append(g);
+  });
+  host.append(svg); return svg;
+}
+
+export function sparkline(vals, wd = 80, ht = 20) {
+  const pts = vals.map((y, i) => [i, y]).filter((p) => p[1] != null);
+  if (pts.length < 2) return "";
+  const lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  const X = lin(0, vals.length - 1, 2, wd - 4), Y = lin(lo, hi === lo ? lo + 1 : hi, ht - 3, 3);
+  const l = pts[pts.length - 1];
+  return `<svg width="${wd}" height="${ht}" viewBox="0 0 ${wd} ${ht}" aria-hidden="true"><path d="${pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="var(--ink)" stroke-width="1.5"/><circle cx="${X(l[0]).toFixed(1)}" cy="${Y(l[1]).toFixed(1)}" r="2.5" fill="var(--ink)"/></svg>`;
+}
+export const select = (id, opts, label) => {
+  const el = h("select", { id }, opts.map(([v, t]) => h("option", { value: v, text: t })));
+  return [h("label", { class: "sel" }, [label, el]), el];
+};
+
+// ---------- shared derivations (every sentence comes from the JSON) ----------
+export const lowUntil = () => META.low_coverage_until || "2026-09-28";
+export const period = (a, b) => (a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${dmy(b)}` : `${dmy(a).slice(0, 5)}–${dmy(b)}`);
+export const rng = (arr) => `${fmt.n(Math.min(...arr))}–${fmt.n(Math.max(...arr))}`;
+export function idxInfo(cost, id = "all") {
+  const q = cost.series.find((z) => z.id === id), x = cost.weeks.map((d) => date(d).getTime());
+  const iF = q.v.findIndex((v) => v != null), iL = q.v.length - 1 - [...q.v].reverse().findIndex((v) => v != null);
+  const ms = (x[iL] - x[iF]) / 864e5 / 30.44;
+  return { q, x, iF, iL, first: cost.weeks[iF], last: cost.weeks[iL], change: q.v[iL] / q.v[iF] * 100 - 100, last_v: q.v[iL], months: Math.round(ms),
+    ns: q.n.filter((n, i) => i >= iF && q.v[i] != null) };
+}
+// network level rows for the dot plot: dot = median of ratios (headline), ring = geometric mean
+export function levelRows(ret) {
+  const nm = Object.fromEntries(ret.networks.map((n) => [n.id, n.name]));
+  return Object.entries(ret.latest_level).map(([id, [gm, n, md]]) => {
+    const name = nm[id], notes = [];
+    if (n < 1000) notes.push("puține produse comune");
+    if (COPIED.includes(name)) notes.push("prețuri parțial copiate");
+    return { name, v: md, v2: gm, n, color: netColor(name),
+      tip: [name, "mediana raporturilor: " + fmt.d(md), "media geometrică: " + fmt.d(gm), "n = " + fmt.n(n), ...notes] };
+  }).sort((a, b) => a.v - b.v);
+}
+export const levelDomain = (rows) => [Math.min(88, Math.floor(Math.min(...rows.map((r) => Math.min(r.v, r.v2))) - 1)), Math.max(108, Math.ceil(Math.max(...rows.map((r) => Math.max(r.v, r.v2))) + 1))];
+// average months between price changes, all networks (changes per product-store per 30 days)
+export const changeMonths = (v) => { const t = v.per_network.reduce((a, x) => [a[0] + x.n_changes, a[1] + x.pair_days], [0, 0]); return t[1] / t[0] / 30; };

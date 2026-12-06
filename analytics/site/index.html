@@ -1,38 +1,45 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prețuri, analiză locală</title><link rel="stylesheet" href="style.css"></head>
-<body><header class="top"></header><main>
-
-<h1>Cum se mișcă prețurile</h1>
-<p class="lead">Analiză pe istoricul local al prețurilor din rețelele de magazine. Comparăm doar produse cu același cod. Datele vin de la monitorulpreturilor.info.</p>
-<div class="grid" id="kpi"></div>
-<h2>Indicele de preț, toate rețelele</h2>
-<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
-<div class="grid">
-<div class="card"><a href="cost.html"><h3>Cost în timp</h3><span class="k">Indice înlănțuit, coșuri, comparație cu IAPC.</span></a></div>
-<div class="card"><a href="retele.html"><h3>Diferențe între rețele</h3><span class="k">Nivelul de preț al fiecărei rețele pe produse comune.</span></a></div>
-<div class="card"><a href="magazine.html"><h3>Diferențe între magazine</h3><span class="k">Cât variază prețul între magazinele aceleiași rețele.</span></a></div>
-<div class="card"><a href="variabilitate.html"><h3>Variabilitate</h3><span class="k">Cât de des se schimbă prețurile, promoții, produse volatile.</span></a></div>
-<div class="card"><a href="metodologie.html"><h3>Metodologie</h3><span class="k">Metode și calitatea datelor.</span></a></div>
-</div>
-</main><footer id="foot"></footer>
+<title>Pe scurt · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
-nav();
-get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
-(async () => { try {
-
-const [cost, q, mag] = await Promise.all([get("cost"), get("calitate"), get("magazine")]);
-const all = cost.series[0]; const w = cost.weeks.map(date);
-const pts = all.v.map((v,i)=>({d:w[i],v,n:all.n[i],low:all.low[i]})).filter(x=>x.v!=null);
-const last = pts[pts.length-1], first = pts[0];
-const kp = (k,v)=>`<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`;
-document.getElementById("kpi").innerHTML =
- kp("Indice la zi (baza 100)", fmt.d(last.v)) + kp("Săptămâni comparabile", fmt.n(pts.length)) +
- kp("Perechi produs-magazin", fmt.n(q.counters.cur_rows)) + kp("Magazine (cu cel puțin un preț)", fmt.n(mag.n_stores));
-put("c1", Plot.plot({width:W(), height:300, y:{grid:true, label:"indice"}, x:{label:null},
- marks:[Plot.lineY(pts,{x:"d",y:"v",stroke:"currentColor"}), Plot.dot(pts,{x:"d",y:"v",r:3,stroke:d=>d.low?"#999":"currentColor",fill:d=>d.low?"none":"currentColor",tip:true})]}));
-cap("k1", `Bază 100 la ${first.d.toISOString().slice(0,10)}. Punctele goale (gri) au sub 2.000 de produse comune: istoricul lipsește în sursa curentă. Produse comune în fiecare pereche de săptămâni: ${fmt.n(Math.min(...pts.map(p=>p.n)))}–${fmt.n(Math.max(...pts.map(p=>p.n)))}.`);
-
-} catch (e) { fail(e); } })();
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, lowUntil, period, rng, idxInfo, levelRows, levelDomain, changeMonths } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const [cost, ret, mag, vr] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate")]);
+  const I = idxInfo(cost), rows = levelRows(ret), lo = rows[0], hi = rows[rows.length - 1];
+  const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
+  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`,
+    `Comparăm aceleași produse în ${rows.length} rețele, între ${dmy(I.first)} și ${dmy(I.last)}: prețuri obișnuite, fără promoții. Ultima săptămână are ${fmt.n(I.ns[I.ns.length - 1])} produse comune.`));
+  main.append(callout("Atenție la citire:", `până la ${dmy(lowUntil())} colectarea a acoperit puține produse. Partea plată a graficului arată date lipsă, nu prețuri stabile.`));
+  const k = h("div", { class: "kpis" }, [
+    kpi("Schimbarea indicelui", fmt.sg(I.change), period(I.first, I.last)),
+    kpi("Cea mai ieftină rețea", fmt.d(lo.v), `${lo.name}, față de mediana 100 · n = ${fmt.n(lo.n)}`),
+    kpi("Cea mai scumpă rețea", fmt.d(hi.v), `${hi.name}, față de mediana 100 · n = ${fmt.n(hi.n)}`),
+    kpi("Distanța dintre ele", fmt.d(hi.v - lo.v) + " puncte", "pe produse comune")]);
+  main.append(k);
+  const grid = h("div", { style: "display:grid;gap:24px;grid-template-columns:minmax(0,1fr)" }); main.append(grid);
+  const x = I.x, pr = { v: I.q.v, n: I.q.n, color: "var(--ink)", name: "Indice" };
+  chartCard(grid, { title: "Indicele de preț", take: `Indicele este la ${fmt.d(I.last_v)}, față de 100 în prima săptămână comparabilă.`,
+    foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: acoperire redusă a colectării.`,
+    draw: (host, w) => lineChart(host, w, { x, series: [pr], h: 260, end: true, hatchTo: date(lowUntil()).getTime(), label: "Indicele de preț" }),
+    tableNode: table(I.q.v.map((v, i) => ({ d: cost.weeks[i], v, n: I.q.n[i] })).filter((r) => r.v != null), [["Săptămâna", (r) => dmy(r.d)], ["Indice", (r) => fmt.d(r.v, 1), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]], { limit: 15 }) });
+  const dom = levelDomain(rows);
+  chartCard(grid, { title: "Nivelul rețelelor", take: `${lo.name} este cu ${fmt.d(100 - lo.v, 0)} % sub mediană; ${hi.name} cu ${fmt.d(hi.v - 100, 0)} % peste.`.replace(/(\d) %/g, "$1 %"),
+    foot: `n = ${rng(rows.map((r) => r.n))} produse comune pe rețea · ${period(ret.latest_weeks[0], ret.latest_weeks.at(-1))} · punctul plin: mediana raporturilor; cercul: media geometrică.`,
+    draw: (host, w) => dotPlot(host, w, { rows, domain: dom, ref: { v: 100, label: "mediana rețelelor" }, showN: true, label: "Nivelul de preț al rețelelor" }),
+    tableNode: table(rows, [["Rețea", (r) => r.name], ["Mediană", (r) => fmt.d(r.v), "n"], ["Medie geometrică", (r) => fmt.d(r.v2), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]]) });
+  const top = [...mag.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10)[0], N = changeMonths(vr);
+  main.append(h("ul", { class: "links" }, [
+    ["cost.html", "Evoluție", `Indicele s-a mișcat cu ${fmt.sg(I.change)} din ${dmy(I.first).slice(0, 5)}; compară ritmul cu inflația oficială și urmărește patru coșuri.`],
+    ["retele.html", "Rețele", `${lo.name} are cele mai mici prețuri, ${hi.name} cele mai mari, cu ${fmt.d(hi.v - lo.v)} puncte între ele.`],
+    ["magazine.html", "Magazine", `La ${top.name}, ${fmt.sh(top.share_gt_10, 0)} dintre produse diferă cu peste 10 % între magazinele rețelei.`],
+    ["variabilitate.html", "Schimbări și promoții", `Un preț se schimbă în medie o dată la ${fmt.d(N, 0)} luni; promoțiile diferă mult de la o rețea la alta.`],
+    ["metodologie.html", "Metodă și date", "Cum calculăm numerele și ce limite au datele."],
+  ].map(([hr, t, d]) => h("li", {}, [h("a", { href: hr, text: t }), h("span", { text: d })]))));
+} catch (e) { fail(e); }
 </script></body></html>
