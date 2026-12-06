@@ -30,9 +30,9 @@ cd "$site"
 pages=(index cost retele magazine variabilitate metodologie produse produs geografie disponibilitate promotii explorator populare marci)
 for p in "${pages[@]}"; do [[ -f "$p.html" ]] || fail "missing $p.html"; done
 [[ -f data/meta.json ]] || fail "missing data/meta.json"
-code_ts=$(git -C "$here" log -1 --format=%ct -- analytics/)
+code_ts=$(stat -f %m "$here"/analytics/*.py 2>/dev/null | sort -n | tail -1)   # newest builder file; JSON must be built after it
 data_ts=$(stat -f %m data/meta.json 2>/dev/null || stat -c %Y data/meta.json)
-(( data_ts >= code_ts )) || fail "data/meta.json is older than the last commit of analytics/ (rebuild the JSON)"
+(( data_ts >= code_ts )) || fail "data/meta.json is older than the newest builder analytics/*.py (rebuild the JSON)"
 missing=$( { grep -ohE "get\\([\"'][A-Za-z0-9_-]+[\"']\\)" ./*.html app.js || true; } | sed -E "s/get\\([\"']//; s/[\"']\\)//" | sort -u \
   | while read -r f; do [[ -f "data/$f.json" ]] || echo "data/$f.json"; done)
 [[ -z "$missing" ]] || fail "JSON loaded with get() but missing: $missing"
