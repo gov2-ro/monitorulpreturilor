@@ -6,30 +6,11 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain } from "./app.js";
+import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, mix, heat } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 const sgn = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt.d(Math.abs(v), d);
-const mix = (v, scale) => { const t = Math.max(-1, Math.min(1, v / scale)), k = Math.round(Math.abs(t) * 80); return `color-mix(in srgb, var(${t >= 0 ? "--div-hi" : "--div-lo"}) ${k}%, var(--div-mid))`; };
-// generic heatmap: cell(i,j) -> {text,fill,hatch,tip} | null
-function heat(host, w, o) {
-  const lw = o.lw, top = 24, ch = 30, cw = (w - lw) / o.cols.length, H = top + o.rows.length * ch + 2;
-  const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label });
-  o.cols.forEach((c, j) => svg.append(T(lw + cw * (j + 0.5), 15, c, "lbl", { "text-anchor": "middle" })));
-  o.rows.forEach((r, i) => {
-    svg.append(T(0, top + i * ch + ch / 2 + 4, r, "lbl"));
-    o.cols.forEach((_, j) => {
-      const c = o.cell(i, j); if (!c) return;
-      const x = lw + cw * j, y = top + i * ch, g = s("g", { tip: c.tip });
-      g.append(s("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, style: `fill:${c.fill}` }));
-      if (c.hatch) g.append(s("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, fill: "url(#hatch)" }));
-      g.append(T(x + cw / 2, y + ch / 2 + 4, c.text, "tk hv", { "text-anchor": "middle" }));
-      svg.append(g);
-    });
-  });
-  host.append(svg);
-}
 try {
   const r = await get("retele"), nm = Object.fromEntries(r.networks.map((n) => [n.id, n.name])), rows = levelRows(r), lo = rows[0], hi = rows.at(-1);
   const pc = (v) => fmt.d(Math.abs(100 - v), 0) + " %";

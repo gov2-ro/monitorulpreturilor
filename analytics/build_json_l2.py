@@ -1,0 +1,580 @@
+#!/usr/bin/env python3
+"""Level 2 JSON for analytics/site/: products (search + one file per panel product), geography, availability.
+
+Reads data/analytics.db (build_panel.py), data/analytics-geo.db (build_geo.py) and site/data/retele.json
+(build_json.py; run it first). Method: docs/analytics-methods.md, section "Level 2". Only stdlib.
+"""
+import argparse
+import json
+import logging
+import math
+import os
+import shutil
+import sqlite3
+import sys
+import time
+from collections import defaultdict, Counter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+sys.path.insert(0, HERE)
+from build_json import load_cats, clabel, median, pct, nname, day_str  # noqa: E402
+from build_geo import TIER_A, BUCKETS, GEO  # noqa: E402
+import networks as nets  # noqa: E402
+
+log = logging.getLogger("l2")
+BAND = (0.5, 2.0)      # rule B on network medians (same as build_json)
+RULE_A = (0.3, 3.0)    # store price vs cross-network median (same as build_panel)
+RECENT = 60            # days: "seen recently" = a posting started in the last 60 days
+LIVE_DAYS = 4          # a store-product is active if its last posting reaches the last 4 days (every active store is checked within 4 days)
+CHEAP = 98.0           # a "cheap" network has a national level (median ratio) <= this
+MAX_FILE = 300 * 1024
+SEARCH_SHARDS = 6
+BKT = [b for _, b in BUCKETS]
+
+
+def write(outdir, name, obj, warn=True):
+    p = os.path.join(outdir, name)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    sz = os.path.getsize(p)
+    if warn and sz > MAX_FILE:
+        log.warning("%s is %.0f KB (> 300 KB)", name, sz / 1024)
+    return sz
+
+
+def r2(x):
+    return None if x is None else round(x, 2)
+
+
+# ------------------------------------------------------------------ products + availability (one postings pass)
+def build_products(db, outdir, sg, wf, limit, last):
+    weeks = [r[0] for r in db.execute("SELECT DISTINCT day FROM net_day ORDER BY day")]
+    widx = {d: i for i, d in enumerate(weeks)}
+    W = len(weeks)
+    w0 = weeks[0]
+    names = {}
+    cat = {}
+    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM products_dim"):
+        names[pid] = name
+        cat[pid] = cid
+    panel = sorted(r[0] for r in db.execute("SELECT DISTINCT product_id FROM net_day"))
+    if limit:
+        step = max(1, len(panel) // limit)
+        panel = panel[::step][:limit]
+    panel_set = set(panel)
+    pdir = os.path.join(outdir, "p")
+    if os.path.isdir(pdir):
+        shutil.rmtree(pdir)
+    os.makedirs(pdir)
+
+    # availability accumulators
+    live_nets = {}            # pid -> {net: n live stores}
+    recent_nets = {}          # pid -> set(net)
+    wf_live = {}              # pid -> {net: n live in well-fetched stores} (non-Tier-A)
+    store_live = Counter()    # sid -> live products
+    search, savings_src = [], []
+    sizes = []
+    t0 = time.time()
+    snet = {s: v[0] for s, v in sg.items()}
+    b2b = {s for s, v in sg.items() if nets.is_b2b(v[0])}
+
+    def product_json(pid, srows):
+        nd = defaultdict(dict)  # net -> {week idx: row}
+        for net, day, n_st, pmin, pmed, psh, preg, nreg in db.execute(
+                "SELECT network_id, day, n_stores, p_min, p_med, promo_share, p_med_reg, n_reg FROM net_day WHERE product_id=?", (pid,)):
+            nd[net][widx[day]] = (n_st, pmin, pmed, psh, preg, nreg)
+        # rule B per week on regular medians
+        reg = defaultdict(dict)
+        for w in range(W):
+            vals = [(n, nd[n][w][4]) for n in nd if w in nd[n] and nd[n][w][4] is not None]
+            if len(vals) >= 2:
+                cm = median([v for _, v in vals])
+                for n, v in vals:
+                    if BAND[0] * cm <= v <= BAND[1] * cm:
+                        reg[n][w] = v
+            elif vals:
+                reg[vals[0][0]][w] = vals[0][1]
+        series = {}
+        for n in sorted(nd, key=nname):
+            series[nname(n)] = {
+                "r": [r2(reg[n].get(w)) for w in range(W)],
+                "a": [r2(nd[n][w][2]) if w in nd[n] else None for w in range(W)],
+                "p": [round(nd[n][w][3], 2) if w in nd[n] else None for w in range(W)],
+                "n": [nd[n][w][5] if w in nd[n] else None for w in range(W)],
+            }
+        # A2: share of weeks cheapest (regular, >= 2 networks)
+        cheap = defaultdict(lambda: [0, 0])
+        for w in range(W):
+            vals = [(reg[n][w], n) for n in reg if w in reg[n]]
+            if len(vals) >= 2:
+                lo = min(v for v, _ in vals)
+                for v, n in vals:
+                    cheap[n][1] += 1
+                    if v == lo:
+                        cheap[n][0] += 1
+        # latest cross-network reference for rule A
+        lw = max((w for n in reg for w in reg[n]), default=None)
+        cm_last = median([reg[n][lw] for n in reg if lw in reg[n]]) if lw is not None else None
+        # A3 live store prices (regular) + A4 promo episodes
+        live = defaultdict(list)  # net -> [(price, sid, start)]
+        live_promo = defaultdict(list)
+        epis = defaultdict(dict)  # net -> {(start, price): depth}
+        for sid, plist in srows.items():
+            net = snet.get(sid)
+            if net is None or sid in b2b:
+                continue
+            prev_reg = None
+            for sd, ed, pr, pm in plist:
+                if pm and prev_reg and sd >= w0:
+                    epis[net].setdefault((sd, pr), pr / prev_reg)
+                if not pm:
+                    prev_reg = pr
+            sd, ed, pr, pm = plist[-1]
+            if ed > last - LIVE_DAYS and not (cm_last and not (RULE_A[0] * cm_last <= pr <= RULE_A[1] * cm_last)):
+                (live_promo if pm else live)[net].append((pr, sid, sd))
+        livej, cty, groups = {}, {}, []
+        for n, lst in live.items():
+            ps = sorted(p for p, _, _ in lst)
+            pp = sorted(p for p, _, _ in live_promo.get(n, []))
+            livej[nname(n)] = {"n": len(ps), "med": r2(median(ps)), "min": r2(ps[0]), "max": r2(ps[-1]),
+                               "pn": len(pp), "pmed": r2(median(pp)) if pp else None,
+                               "copied": n in TIER_A}
+            byc = defaultdict(list)
+            for p, sid, _ in lst:
+                byc[sg[sid][3] or "?"].append(p)
+            cty[nname(n)] = sorted([[c, len(v), r2(median(v)), r2(min(v))] for c, v in byc.items()], key=lambda x: x[2])
+            # groups of (network, price) for the cheapest list
+            byp = defaultdict(list)
+            for p, sid, sd in lst:
+                byp[p].append((sid, sd))
+            for p, ss in byp.items():
+                ss.sort(key=lambda x: -x[1])
+                ex = [[sg[s][1] or "", sg[s][2] or "", sg[s][3] or ""] for s, _ in ss[:3]]
+                groups.append([r2(p), nname(n), len(ss), ex, day_str(min(sd for _, sd in ss)),
+                               int(n in TIER_A), len({sg[s][3] for s, _ in ss})])
+        groups.sort(key=lambda g: (g[0], -g[2]))
+        promo = {}
+        for n, ep in epis.items():
+            if not ep:
+                continue
+            below = 0
+            tot = 0
+            for (sd, pr), dep in ep.items():
+                w = (sd - w0) // 7
+                others = [reg[m][w] for m in reg if m != n and w in reg[m]]
+                if others:
+                    tot += 1
+                    below += pr < min(others)
+            last_ep = max(ep)
+            promo[nname(n)] = {"n": len(ep), "disc": round(100 * (1 - median(list(ep.values()))), 1),
+                               "below": round(below / tot, 3) if tot else None, "nb": tot,
+                               "last": [day_str(last_ep[0]), r2(last_ep[1])],
+                               "share": round(sum(v[3] for v in nd[n].values()) / len(nd[n]), 3) if nd[n] else None}
+        obj = {"id": pid, "name": names.get(pid), "cat": clabel(cat.get(pid)), "asof": day_str(last),
+               "s": series, "cheap": {nname(n): v for n, v in cheap.items()}, "live": livej, "cty": cty,
+               "top": groups[:20], "ngroups": len(groups), "promo": promo}
+        return obj, reg, lw
+
+    def flush(pid, srows):
+        ln_, wl = {}, {}
+        rn = set()
+        for sid, plist in srows.items():
+            net = snet.get(sid)
+            if net is None or sid in b2b:
+                continue
+            last_p = plist[-1]
+            if last_p[1] > last - LIVE_DAYS:
+                ln_[net] = ln_.get(net, 0) + 1
+                store_live[sid] += 1
+                if sid in wf:
+                    wl[net] = wl.get(net, 0) + 1
+            if any(p[0] >= last - RECENT for p in plist):
+                rn.add(net)
+        if ln_:
+            live_nets[pid] = ln_
+            wf_live[pid] = wl
+        if rn:
+            recent_nets[pid] = rn
+        if pid in panel_set:
+            obj, reg, lw = product_json(pid, srows)
+            sizes.append(write(pdir, f"{pid}.json", obj))
+            lastv = {nname(n): v[max(v)] for n, v in reg.items() if v}
+            search.append([pid, names.get(pid) or "", clabel(cat.get(pid)), len(obj["live"]),
+                           r2(min(lastv.values())) if lastv else None])
+            # A5 source: last 4 weeks, regular, rule B
+            if lw is not None:
+                m4 = {}
+                for n, v in reg.items():
+                    xs = [v[w] for w in range(lw - 3, lw + 1) if w in v]
+                    if xs:
+                        m4[nname(n)] = sum(xs) / len(xs)
+                if len(m4) >= 3:
+                    savings_src.append((cat.get(pid), pid, m4))
+
+    cur_pid, srows = None, defaultdict(list)
+    n = 0
+    for pid, sid, sd, ed, pr, pm in db.execute(
+            "SELECT product_id, store_id, start_day, end_day, price, promo_flag FROM postings ORDER BY product_id, store_id, start_day"):
+        if pid != cur_pid:
+            if cur_pid is not None:
+                flush(cur_pid, srows)
+            cur_pid, srows = pid, defaultdict(list)
+            n += 1
+            if n % 20000 == 0:
+                log.info("  products: %d (%.0fs), panel files %d", n, time.time() - t0, len(sizes))
+        srows[sid].append((sd, ed, pr, pm))
+    if cur_pid is not None:
+        flush(cur_pid, srows)
+    log.info("products pass: %d products, %d panel files, %.1f MB, max %.0f KB, %.0fs", n, len(sizes),
+             sum(sizes) / 1e6, max(sizes) / 1024 if sizes else 0, time.time() - t0)
+    return dict(weeks=weeks, search=search, savings_src=savings_src, live_nets=live_nets, recent_nets=recent_nets,
+                wf_live=wf_live, store_live=store_live, sizes=sizes, cat=cat, names=names)
+
+
+def write_search(outdir, P):
+    s = sorted(P["search"], key=lambda x: x[0])
+    k = SEARCH_SHARDS
+    while True:
+        size = math.ceil(len(s) / k)
+        parts = [s[i:i + size] for i in range(0, len(s), size)]
+        sz = [len(json.dumps(p, ensure_ascii=False, separators=(",", ":")).encode()) for p in parts]
+        if max(sz) < MAX_FILE or k > 40:
+            break
+        k += 1
+    for i, p in enumerate(parts):
+        write(outdir, f"search-{i}.json", p)
+    log.info("search index: %d products in %d shards (max %.0f KB)", len(s), len(parts), max(sz) / 1024)
+    return len(parts)
+
+
+def build_savings(P):
+    bycat = defaultdict(list)
+    for cid, pid, m4 in P["savings_src"]:
+        lo = min(m4, key=m4.get)
+        hi = max(m4, key=m4.get)
+        gap = m4[hi] - m4[lo]
+        bycat[cid].append({"id": pid, "name": P["names"].get(pid), "lo": [lo, r2(m4[lo])], "hi": [hi, r2(m4[hi])],
+                           "gap": r2(gap), "pct": round(100 * gap / m4[lo], 1), "nn": len(m4)})
+    top = sorted(bycat, key=lambda c: -len(bycat[c]))[:12]
+    out = []
+    for c in top:
+        lst = sorted(bycat[c], key=lambda x: -x["gap"])[:15]
+        out.append({"cat": clabel(c), "n": len(bycat[c]), "items": lst})
+    return out
+
+
+# ------------------------------------------------------------------ availability
+def build_avail(db, geo, P, sg, wf, last):
+    live_nets, recent_nets, wf_live = P["live_nets"], P["recent_nets"], P["wf_live"]
+    consumer = [n for n in {v[0] for v in sg.values()} if n and not nets.is_b2b(n)]
+    sets = {n: {p for p, d in live_nets.items() if n in d} for n in consumer}
+    rsets = {n: {p for p, d in recent_nets.items() if n in d} for n in consumer}
+    order = sorted(consumer, key=lambda n: -len(sets[n]))
+    per_net = []
+    for n in order:
+        excl = sum(1 for p in sets[n] if len(live_nets[p]) == 1)
+        per_net.append({"name": nname(n), "live": len(sets[n]), "recent": len(rsets[n]), "excl": excl,
+                        "copied": n in TIER_A})
+    pairs = {}
+    for a in order:
+        for b in order:
+            if a < b:
+                c = len(sets[a] & sets[b])
+                u = len(sets[a] | sets[b])
+                pairs[f"{nname(a)}|{nname(b)}"] = [c, round(c / u, 3) if u else None]
+    # D2 breadth (non-Tier-A, well-fetched stores only)
+    wf_n = Counter(sg[s][0] for s in wf)
+    breadth = {}
+    for n in order:
+        if n in TIER_A or wf_n[n] < 5:
+            continue
+        v = sorted(wf_live[p].get(n, 0) / wf_n[n] for p in sets[n] if p in wf_live)
+        hist = [0] * 10
+        for x in v:
+            hist[min(9, int(x * 10))] += 1
+        breadth[nname(n)] = {"stores": wf_n[n], "n": len(v), "med": round(median(v), 3) if v else None,
+                             "ge50": round(sum(1 for x in v if x >= 0.5) / len(v), 3) if v else None,
+                             "lt10": round(sum(1 for x in v if x < 0.1) / len(v), 3) if v else None, "hist": hist}
+    # Tier-A breadth for the artefact note
+    ta_breadth = {}
+    for n in TIER_A:
+        stn = sum(1 for s, v in sg.items() if v[0] == n and v[5])
+        v = [live_nets[p].get(n, 0) / stn for p in sets.get(n, ()) if stn]
+        if v:
+            ta_breadth[nname(n)] = {"stores": stn, "med": round(median(v), 3), "ge90": round(sum(1 for x in v if x >= .9) / len(v), 3)}
+    # live products per store by bucket and format (well-fetched, non-Tier-A)
+    sl = P["store_live"]
+    byb = defaultdict(list)
+    byf = defaultdict(list)
+    for s in wf:
+        net, _, _, _, b, act, fmt = sg[s][:7]
+        if net in TIER_A or not act or nets.is_b2b(net):
+            continue
+        byb[(nname(net), b)].append(sl.get(s, 0))
+        byf[(nname(net), fmt)].append(sl.get(s, 0))
+    size_b = [{"net": k[0], "bucket": k[1], "n": len(v), "med": median(v)} for k, v in byb.items() if len(v) >= 3]
+    size_f = [{"net": k[0], "fmt": k[1], "n": len(v), "med": median(v)} for k, v in byf.items() if len(v) >= 3]
+    # D3 listings per month (API rows only)
+    lst = defaultdict(Counter)
+    for net, d in geo.execute("SELECT network_id, day_api FROM first_seen WHERE day_api IS NOT NULL"):
+        if net in consumer:
+            lst[nname(net)][day_str(d)[:7]] += 1
+    months = sorted({m for c in lst.values() for m in c})
+    listings = {"months": months, "series": {n: [c.get(m, 0) for m in months] for n, c in lst.items()}}
+    # D4 classes
+    cat = P["cat"]
+    cls = Counter()
+    ccls = defaultdict(Counter)
+    for p, d in live_nets.items():
+        k = len(d)
+        br = [wf_live[p].get(n, 0) / wf_n[n] for n in d if n not in TIER_A and wf_n[n] >= 5]
+        mb = median(br) if br else None
+        if k >= 5 and mb is not None and mb >= 0.5:
+            c = "peste tot"
+        elif k >= 5:
+            c = "multe rețele, puține magazine"
+        elif k == 1:
+            c = "o singură rețea"
+        else:
+            c = "2–4 rețele"
+        cls[c] += 1
+        ccls[cat.get(p)][c] += 1
+    topc = sorted(ccls, key=lambda c: -sum(ccls[c].values()))[:12]
+    classes = {"total": dict(cls), "by_cat": [{"cat": clabel(c), "n": sum(ccls[c].values()), "k": dict(ccls[c])} for c in topc]}
+    return {"asof": day_str(last), "recent_days": RECENT, "per_network": per_net, "pairs": pairs, "breadth": breadth,
+            "tierA_breadth": ta_breadth, "size_bucket": size_b, "size_fmt": size_f, "listings": listings,
+            "classes": classes, "n_products": len(live_nets), "wf_stores": dict((nname(k), v) for k, v in wf_n.items())}
+
+
+# ------------------------------------------------------------------ geography
+def ssq(groups):
+    """Sum of squares around group means; groups = list of lists."""
+    return sum(sum((x - sum(g) / len(g)) ** 2 for x in g) for g in groups if g)
+
+
+def build_geo_json(db, geo, sg, outdir, P):
+    ret = json.load(open(os.path.join(outdir, "retele.json"), encoding="utf-8"))
+    nm = {n["id"]: n["name"] for n in ret["networks"]}
+    level = {nm[k]: v[2] for k, v in ret["latest_level"].items()}  # median ratio (headline)
+    rel = {}
+    for sid, npd, ml in db.execute("SELECT store_id, n_products, mean_log FROM store_rel WHERE n_products >= 50"):
+        rel[sid] = (100 * math.exp(ml), npd)
+    ta = dict(geo.execute("SELECT store_id, idx FROM store_ta WHERE idx IS NOT NULL"))
+    # store value: non-Tier-A -> store_rel; Tier-A -> full-scan index
+    stores = []
+    for sid, v in sg.items():
+        net, name, town, county, b, act, fmt, rural, pop, sent, pool, uat = v
+        if not act or nets.is_b2b(net) or net is None:
+            continue
+        if net in TIER_A:
+            val = ta.get(sid)
+            basis = "read"
+        else:
+            r = rel.get(sid)
+            val = r[0] if r else None
+            basis = "rel"
+        stores.append(dict(sid=sid, net=nname(net), county=county, b=b, fmt=fmt, val=val, basis=basis, uat=uat,
+                           pool=pool, rel=rel.get(sid, (None,))[0], town=town, pop=pop, rural=rural))
+    nets_ord = sorted({s["net"] for s in stores})
+    # B1 network x county
+    b1 = {}
+    for n in nets_ord:
+        g = defaultdict(list)
+        for s in stores:
+            if s["net"] == n and s["val"] is not None:
+                g[s["county"]].append(s["val"])
+        b1[n] = sorted([[c, len(v), round(median(v), 1)] for c, v in g.items()], key=lambda x: x[2])
+    # B2 Bucharest / other cities >= 100k / rest
+    def area(s):
+        if s["county"] == "București":
+            return "București"
+        return "Orașe peste 100.000" if (s["pop"] or 0) >= 100000 else "Restul țării"
+    b2 = {}
+    for n in nets_ord:
+        g = defaultdict(list)
+        for s in stores:
+            if s["net"] == n and s["val"] is not None:
+                g[area(s)].append(s["val"])
+        b2[n] = {k: [len(v), round(median(v), 1)] for k, v in g.items()}
+    # B3 variance decomposition of ln(index)
+    b3 = {}
+    for n in nets_ord:
+        xs = [s for s in stores if s["net"] == n and s["val"] is not None]
+        if len(xs) < 20:
+            continue
+        lv = [math.log(s["val"] / 100) for s in xs]
+        mu = sum(lv) / len(lv)
+        tot = sum((x - mu) ** 2 for x in lv)
+        byc = defaultdict(list)
+        byu = defaultdict(list)
+        for s, x in zip(xs, lv):
+            byc[s["county"]].append(x)
+            byu[s["uat"]].append(x)
+        within_c = ssq(byc.values())
+        within_u = ssq(byu.values())
+        sd = math.sqrt(tot / (len(lv) - 1)) if len(lv) > 1 else 0
+        b3[n] = {"n": len(xs), "sd_pct": round(100 * sd, 2), "county": round(1 - within_c / tot, 3) if tot else None,
+                 "uat": round((within_c - within_u) / tot, 3) if tot else None,
+                 "within": round(within_u / tot, 3) if tot else None,
+                 "n_uat_multi": sum(1 for v in byu.values() if len(v) > 1)}
+    # C1 network x bucket (both bases for Tier-A)
+    c1 = {}
+    for n in nets_ord:
+        g, gr = defaultdict(list), defaultdict(list)
+        for s in stores:
+            if s["net"] != n:
+                continue
+            if s["val"] is not None:
+                g[s["b"]].append(s["val"])
+            if s["rel"] is not None:
+                gr[s["b"]].append(s["rel"])
+        c1[n] = {b: {"n": len(g[b]), "med": round(median(g[b]), 1) if g[b] else None,
+                     "rel_n": len(gr[b]), "rel_med": round(median(gr[b]), 1) if gr[b] else None} for b in BKT}
+    # C2 format x bucket for Profi, Mega, Carrefour
+    c2 = {}
+    for n in ("Profi", "Mega", "Carrefour"):
+        g = defaultdict(list)
+        for s in stores:
+            if s["net"] == n and s["val"] is not None:
+                g[(s["fmt"], s["b"])].append(s["val"])
+        fm = sorted({k[0] for k in g})
+        c2[n] = {f: {b: [len(g[(f, b)]), round(median(g[(f, b)]), 1)] for b in BKT if g.get((f, b))} for f in fm}
+    # truncation exposure: dense buffer (pool > 50) vs not, non-Tier-A, same bucket
+    tr = {}
+    for n in nets_ord:
+        if n in [nname(x) for x in TIER_A]:
+            continue
+        g = defaultdict(list)
+        for s in stores:
+            if s["net"] == n and s["val"] is not None and s["pool"] is not None:
+                g[(s["b"], s["pool"] > 50)].append(s["val"])
+        tr[n] = {b: {"dense": [len(g[(b, True)]), round(median(g[(b, True)]), 1) if g[(b, True)] else None],
+                     "sparse": [len(g[(b, False)]), round(median(g[(b, False)]), 1) if g[(b, False)] else None]}
+                 for b in BKT if g.get((b, True)) or g.get((b, False))}
+    # B4 / C3 presence: per UAT (population), networks present, cheapest network by national level
+    pops = {}
+    import csv
+    with open(os.path.join(GEO, "uat-populatie.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            pops[int(r["siruta"])] = (r["nume"], r["judet"], r["tip"], int(r["populatie"]))
+    present = defaultdict(set)
+    for s in stores:
+        present[s["uat"]].add(s["net"])
+    lv_rank = {n: level[n] for n in level}
+    def cheapest(ns):
+        c = [(lv_rank[n], n) for n in ns if n in lv_rank]
+        return min(c) if c else None
+    c3 = {b: {"uats": 0, "pop": 0, "uats_store": 0, "pop_store": 0, "net_pop": Counter(), "cheap_pop": Counter(),
+              "lvl_w": 0.0} for b in BKT}
+    from build_geo import bucket as bk
+    for u, (name, jud, tip, pp) in pops.items():
+        b = bk(pp)
+        c = c3[b]
+        c["uats"] += 1
+        c["pop"] += pp
+        ns = present.get(u)
+        if ns:
+            c["uats_store"] += 1
+            c["pop_store"] += pp
+            for n in ns:
+                c["net_pop"][n] += pp
+            ch = cheapest(ns)
+            if ch:
+                c["cheap_pop"][ch[1]] += pp
+                c["lvl_w"] += ch[0] * pp
+    c3j = {b: {"uats": c["uats"], "pop": c["pop"], "uats_store": c["uats_store"], "pop_store": c["pop_store"],
+               "net_share": {n: round(v / c["pop"], 3) for n, v in c["net_pop"].items()},
+               "cheap_share": {n: round(v / c["pop_store"], 3) for n, v in c["cheap_pop"].items()} if c["pop_store"] else {},
+               "cheap_level": round(c["lvl_w"] / c["pop_store"], 1) if c["pop_store"] else None} for b, c in c3.items()}
+    # B4 per county: share of the population whose own UAT has a cheap network; cheapest level present
+    cpop = defaultdict(lambda: [0, 0, 0, 0.0])  # county -> pop, pop with a store, pop with a cheap network, level*pop
+    cnets = defaultdict(set)
+    cst = Counter()
+    for s in stores:
+        cnets[s["county"]].add(s["net"])
+        cst[s["county"]] += 1
+    for u, (name, jud, tip, pp) in pops.items():
+        c = cpop[jud]
+        c[0] += pp
+        ns = present.get(u)
+        if ns:
+            c[1] += pp
+            ch = cheapest(ns)
+            if ch:
+                c[3] += ch[0] * pp
+                c[2] += pp if ch[0] <= CHEAP else 0
+    b4 = []
+    for c, (pp, ps, pc_, lw) in cpop.items():
+        b4.append({"county": c, "pop": pp, "store_share": round(ps / pp, 3), "cheap_share": round(pc_ / pp, 3),
+                   "level": round(lw / ps, 1) if ps else None, "nets": sorted(cnets.get(c, ())), "stores": cst[c]})
+    b4.sort(key=lambda x: x["cheap_share"])
+    # Tier-A summary: how much of the final state is read, not copied
+    stat = defaultdict(lambda: [0, 0, 0])
+    for net, status, n in geo.execute("SELECT s.network_id, a.status, COUNT(*) FROM a_state a JOIN store_src s USING(store_id) GROUP BY 1, 2"):
+        stat[net][status] += n
+    reads = defaultdict(list)
+    for net, r in geo.execute("SELECT network_id, reads_30d FROM stores_geo WHERE is_active = 1"):
+        reads[net].append(r or 0)
+    fsum = {}
+    for net in TIER_A:
+        st = [s for s in stores if s["net"] == nname(net)]
+        fv = sorted(s["val"] for s in st if s["val"] is not None)
+        rv = sorted(s["rel"] for s in st if s["rel"] is not None)
+        t = stat[net]
+        fsum[nname(net)] = {"stores": len(st), "stores_idx": len(fv), "reads_med": median(reads[net]) if reads[net] else None,
+                            "never_read": sum(1 for x in reads[net] if x == 0), "pairs": sum(t),
+                            "api": round(t[2] / sum(t), 3) if sum(t) else None, "confirmed": round(t[1] / sum(t), 3) if sum(t) else None,
+                            "unconfirmed": round(t[0] / sum(t), 3) if sum(t) else None,
+                            "med": round(median(fv), 1) if fv else None, "p5": round(pct(fv, .05), 1) if fv else None,
+                            "p95": round(pct(fv, .95), 1) if fv else None,
+                            "rel_p5": round(pct(rv, .05), 1) if rv else None, "rel_p95": round(pct(rv, .95), 1) if rv else None}
+    # county geometry for the map (copied as is)
+    shutil.copy(os.path.join(GEO, "romania-counties-simplified.geojson"), os.path.join(outdir, "judete.geojson"))
+    jud = {}
+    with open(os.path.join(GEO, "judete.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            jud[r["nume_ascii"]] = r["nume"]
+    return {"networks": nets_ord, "levels": level, "b1": b1, "b2": b2, "b3": b3, "c1": c1, "c2": c2, "c3": c3j, "b4": b4,
+            "trunc": tr, "tierA": fsum, "cheap_nets": sorted(n for n, v in level.items() if v <= CHEAP), "cheap_max": CHEAP, "buckets": BKT, "geo_names": jud,
+            "n_stores": sum(1 for s in stores if s["val"] is not None),
+            "anchors": dict(zip(("n", "dense", "dense_stores"), geo.execute(
+                "SELECT COUNT(*), SUM(pool > 50), SUM(CASE WHEN pool > 50 THEN covered END) FROM anchors").fetchone()))}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--db", default=os.path.join(ROOT, "data", "analytics.db"))
+    ap.add_argument("--geo", default=os.path.join(ROOT, "data", "analytics-geo.db"))
+    ap.add_argument("--out", default=os.path.join(HERE, "site", "data"))
+    ap.add_argument("--limit-products", type=int, help="write product files for N evenly spaced panel products only")
+    ap.add_argument("--debug", action="store_true")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    T = time.time()
+    db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    geo = sqlite3.connect(f"file:{a.geo}?mode=ro", uri=True)
+    load_cats(db)
+    last = db.execute("SELECT MAX(end_day) FROM postings").fetchone()[0] - 1
+    sg = {}
+    for r in geo.execute("SELECT store_id, network_id, name, uat_name, county, bucket, is_active, fmt, rural, pop,"
+                         " reads_30d, pool, uat_id, n_api_30d FROM stores_geo"):
+        sg[r[0]] = r[1:13]
+    wf = {r[0] for r in geo.execute("SELECT store_id FROM stores_geo WHERE n_api_30d > 0 AND is_active = 1")}
+    P = build_products(db, a.out, sg, wf, a.limit_products, last)
+    nshards = write_search(a.out, P)
+    write(a.out, "produse.json", {"weeks": [day_str(d) for d in P["weeks"]], "asof": day_str(last), "shards": nshards,
+                                  "n": len(P["search"]), "savings": build_savings(P),
+                                  "tier_a": [nname(n) for n in TIER_A]})
+    t = time.time()
+    write(a.out, "disponibilitate.json", build_avail(db, geo, P, sg, wf, last))
+    log.info("availability %.0fs", time.time() - t)
+    write(a.out, "geografie.json", build_geo_json(db, geo, sg, a.out, P))
+    total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(a.out) for f in fs)
+    log.info("site/data total %.1f MB; done in %.0fs", total / 1e6, time.time() - T)
+
+
+if __name__ == "__main__":
+    main()

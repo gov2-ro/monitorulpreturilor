@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Produse · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const P = await get("produse");
+  const idx = (await Promise.all(Array.from({ length: P.shards }, (_, i) => get("search-" + i)))).flat(); // [id, name, categ, networks, min price]
+  const norm = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const keyed = idx.map((r) => [norm(r[1] + " " + r[2]), r]);
+  main.append(opener(`Caută un produs și vezi în ce rețea costă mai puțin. Comparăm <mark>${fmt.n(idx.length)}</mark> de produse.`,
+    `Produsele sunt cele cu același cod în cel puțin două rețele. Pentru fiecare produs arătăm prețul obișnuit (fără promoții) în fiecare rețea, săptămână de săptămână, și magazinele cu cel mai mic preț. Date până la ${dmy(P.asof)}.`));
+
+  // search
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+  let e = sec("Caută");
+  const inp = h("input", { type: "search", id: "q", placeholder: "de exemplu: cafea, lapte 1,5%, 1013048", autocomplete: "off", "aria-label": "Caută după nume, categorie sau cod" });
+  const info = h("p", { class: "foot", "aria-live": "polite" }), res = h("div");
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Caută după nume, categorie sau cod" }), h("div", { class: "ctl" }, [h("label", { class: "sel search" }, [inp])]), info, res,
+    h("p", { class: "foot", text: "Căutarea merge fără internet, în pagină. Scrie mai multe cuvinte ca să restrângi lista; ordinea cuvintelor nu contează. «De la» = cel mai mic preț obișnuit de rețea în ultima săptămână cu date." })]));
+  const link = (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}</small>`;
+  const run = () => {
+    const q = norm(inp.value.trim()); history.replaceState(null, "", q ? "#q=" + encodeURIComponent(inp.value.trim()) : location.pathname);
+    if (q.length < 2) { info.textContent = "Scrie cel puțin două litere."; res.replaceChildren(); return; }
+    const toks = q.split(/\s+/), hit = /^\d+$/.test(q) ? idx.filter((r) => String(r[0]).startsWith(q)).map((r) => [0, r]) : keyed.filter(([k]) => toks.every((t) => k.includes(t)));
+    const out = hit.map(([, r]) => r).sort((a, b) => b[3] - a[3] || a[1].localeCompare(b[1], "ro")).slice(0, 50);
+    info.textContent = hit.length ? `${fmt.n(hit.length)} ${hit.length === 1 ? "produs găsit" : "produse găsite"}${hit.length > 50 ? "; arătăm primele 50, cele din cele mai multe rețele" : ""}.` : "Niciun produs găsit.";
+    res.replaceChildren(out.length ? table(out, [["Produs", link], ["Rețele", (r) => r[3], "n"], ["De la", (r) => fmt.lei(r[4]), "n"]], { limit: 15 }) : "");
+  };
+  let tm; inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 120); });
+  const m = /q=([^&]*)/.exec(location.hash); if (m) { inp.value = decodeURIComponent(m[1]); run(); }
+
+  // A5 savings per category
+  e = sec("Unde economisești cel mai mult");
+  const S = P.savings, top = S.flatMap((c) => c.items).sort((a, b) => b.gap - a.gap)[0];
+  const [cLab, cSel] = select("cat", S.map((c, i) => [i, `${c.cat} (${fmt.n(c.n)})`]), "Categorie: ");
+  const body = h("div");
+  const draw = () => { const c = S[+cSel.value]; body.replaceChildren(table(c.items.map((x) => ({ ...x })), [
+    ["Produs", (x) => `<a href="produs.html#id=${x.id}">${esc(x.name)}</a>`], ["Cel mai ieftin", (x) => `${fmt.lei(x.lo[1])}<small>${x.lo[0]}</small>`, "n"],
+    ["Cel mai scump", (x) => `${fmt.lei(x.hi[1])}<small>${x.hi[0]}</small>`, "n"], ["Diferență", (x) => `${fmt.lei(x.gap)}<small>+${fmt.pct(x.pct, 0)}</small>`, "n"], ["Rețele", (x) => x.nn, "n"]], { limit: 10 })); };
+  cSel.onchange = draw;
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cea mai mare diferență de preț între rețele, pe categorii" }),
+    h("p", { class: "take", html: `Cea mai mare diferență în lei: ${esc(top.name)}, ${fmt.lei(top.gap)} între ${top.lo[0]} și ${top.hi[0]}.` }),
+    h("div", { class: "ctl" }, [cLab]), h("div", { class: "plot" }, body),
+    h("p", { class: "foot", text: `n = produse cu preț obișnuit în cel puțin 3 rețele (în paranteză, pe categorie) · media ultimelor 4 săptămâni a medianei pe rețea · diferența = cel mai scump minus cel mai ieftin · regula B scoate prețurile de rețea sub 0,5 sau peste 2 ori mediana · până la ${dmy(P.asof)}. Comparăm același cod de produs, nu gramaje; o diferență de peste 100 % poate fi o eroare a sursei (alt ambalaj sub același cod).` })]));
+  draw();
+  main.append(callout("Atenție la citire:", `la ${P.tier_a.join(", ")}, prețurile multor magazine sunt copiate de la câteva magazine-santinelă. Prețul de rețea este corect; diferențele dintre magazine sunt subestimate.`));
+} catch (e) { fail(e); }
+</script></body></html>

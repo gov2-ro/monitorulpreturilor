@@ -10,7 +10,7 @@ import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, c
 await boot();
 const main = document.querySelector("main");
 try {
-  const [cost, ret, mag, vr] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate")]);
+  const [cost, ret, mag, vr, prd, geo, av] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate"), get("produse"), get("geografie"), get("disponibilitate")]);
   const I = idxInfo(cost), rows = levelRows(ret), lo = rows[0], hi = rows[rows.length - 1];
   const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
   main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`,
@@ -39,6 +39,9 @@ try {
     ["retele.html", "Rețele", `${lo.name} are cele mai mici prețuri, ${hi.name} cele mai mari, cu ${fmt.d(hi.v - lo.v)} puncte între ele.`],
     ["magazine.html", "Magazine", `La ${top.name}, ${fmt.sh(top.share_gt_10, 0)} dintre produse diferă cu peste 10 % între magazinele rețelei.`],
     ["variabilitate.html", "Schimbări și promoții", `Un preț se schimbă în medie o dată la ${fmt.d(N, 0)} luni; promoțiile diferă mult de la o rețea la alta.`],
+    ["produse.html", "Produse", `Caută printre ${fmt.n(prd.n)} de produse și vezi în ce rețea și în ce magazine costă mai puțin.`],
+    ["geografie.html", "Geografie", (() => { let t = null; for (const n of geo.networks) if (!["Penny", "Lidl", "Kaufland", "Supeco"].includes(n)) for (const b of geo.buckets) { const c = geo.c1[n][b]; if (c?.n >= 30 && (!t || Math.abs(c.med - 100) > Math.abs(t.v - 100))) t = { n, v: c.med }; } return t ? `În aceeași rețea, prețul diferă puțin între județe; cea mai mare diferență după mărimea localității este la ${t.n} (${fmt.d(t.v)} față de 100).` : "Prețul aceleiași rețele pe județe și după mărimea localității."; })()],
+    ["disponibilitate.html", "Disponibilitate", `${fmt.sh((av.classes.total["o singură rețea"] || 0) / Object.values(av.classes.total).reduce((a, b) => a + b, 0))} dintre produse apar într-o singură rețea.`],
     ["metodologie.html", "Metodă și date", "Cum calculăm numerele și ce limite au datele."],
   ].map(([hr, t, d]) => h("li", {}, [h("a", { href: hr, text: t }), h("span", { text: d })]))));
 } catch (e) { fail(e); }

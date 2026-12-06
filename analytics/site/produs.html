@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Produs · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+const id = /id=(\d+)/.exec(location.hash)?.[1];
+addEventListener("hashchange", () => location.reload());
+try {
+  if (!id) throw new Error("lipsește codul produsului; alege un produs din pagina Produse");
+  const [P, M] = await Promise.all([get("p/" + id), get("produse")]);
+  document.title = P.name + " · Prețuri în magazine";
+  const W = M.weeks, X = W.map((d) => date(d).getTime()), nets = Object.keys(P.s).sort((a, b) => NETS.indexOf(a) - NETS.indexOf(b));
+  // latest regular price per network: last value in the last 4 weeks
+  const L = W.length - 1, lastOf = (arr) => { for (let i = L; i >= L - 3; i--) if (arr[i] != null) return [arr[i], i]; return null; };
+  const now = nets.map((n) => ({ n, x: lastOf(P.s[n].r) })).filter((q) => q.x).sort((a, b) => a.x[0] - b.x[0]);
+  const lo = now[0], hi = now.at(-1);
+  const wk = now.length ? W[Math.max(...now.map((q) => q.x[1]))] : P.asof;
+  main.append(opener(now.length > 1 ? `${esc(P.name)}: cel mai ieftin la ${lo.n}, <mark>${fmt.lei(lo.x[0])}</mark>; cel mai scump la ${hi.n}, ${fmt.lei(hi.x[0])}.`
+    : now.length ? `${esc(P.name)} costă <mark>${fmt.lei(lo.x[0])}</mark> la ${lo.n}.` : `${esc(P.name)}: nu avem un preț obișnuit recent.`,
+    `${esc(P.cat)} · cod ${P.id} · prețul obișnuit (fără promoții) este mediana magazinelor rețelei, în săptămâna ${dmy(wk)}. Prețurile vin din ${nets.length} ${nets.length === 1 ? "rețea" : "rețele"}. <a href="produse.html">Alt produs</a>`));
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+  const isCopied = (n) => COPIED.includes(n);
+
+  // A1a: now, per network
+  let e = sec("Prețul în fiecare rețea");
+  const rows = now.map((q) => { const lv = P.live[q.n] || {}; return { name: q.n, v: q.x[0], v2: lv.pmed ?? null, n: lv.n, color: netColor(q.n), star: isCopied(q.n),
+    tip: [q.n, "preț obișnuit: " + fmt.lei(q.x[0]), lv.pmed != null ? `la promoție: ${fmt.lei(lv.pmed)} (${fmt.n(lv.pn)} magazine)` : "fără promoție acum", "n = " + fmt.n(lv.n) + " magazine", isCopied(q.n) ? "prețuri parțial copiate" : ""].filter(Boolean) }; });
+  const all = rows.flatMap((r) => [r.v, r.v2]).filter((v) => v != null), span = Math.max(...all) - Math.min(...all) || Math.max(...all) * 0.1;
+  const dom = [Math.max(0, Math.min(...all) - span * 0.15), Math.max(...all) + span * 0.15], step = (dom[1] - dom[0]) / 4;
+  if (rows.length) chartCard(e, { title: "Prețul obișnuit, ultima săptămână",
+    take: rows.length > 1 ? `La ${hi.n} costă cu ${fmt.lei(hi.x[0] - lo.x[0])} (${fmt.pct(100 * (hi.x[0] / lo.x[0] - 1), 0)}) mai mult decât la ${lo.n}.` : "",
+    foot: `Punctul plin: mediana prețurilor obișnuite din magazinele rețelei; cercul: mediana prețurilor la promoție acum (unde există) · n = magazine cu preț activ · săptămâna ${dmy(wk)} · * prețuri parțial copiate.`,
+    draw: (host, w) => dotPlot(host, w, { rows, domain: dom, showN: true, fmtV: (v) => fmt.d(v, 2), tickFmt: (v) => fmt.d(v, step < 1 ? 1 : 0), label: "Prețul pe rețea" }),
+    tableNode: table(nets.map((n) => ({ n, ...(P.live[n] || {}), _hatch: isCopied(n) })), [["Rețea", (r) => r.n], ["Mediană", (r) => fmt.lei(r.med), "n"], ["Minim", (r) => fmt.lei(r.min), "n"], ["Maxim", (r) => fmt.lei(r.max), "n"], ["Magazine", (r) => fmt.n(r.n ?? 0), "n"], ["Promoție (mediană)", (r) => fmt.lei(r.pmed), "n"], ["Magazine cu promoție", (r) => fmt.n(r.pn ?? 0), "n"]]) });
+
+  // A1b: week by week
+  e = sec("Cum s-a schimbat prețul");
+  const vals = nets.flatMap((n) => P.s[n].r).filter((v) => v != null), mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * 0.1 || mx * 0.05;
+  const lw = lowUntil();
+  chartCard(e, { title: "Prețul obișnuit pe săptămână, pe rețea",
+    take: now.length > 1 ? `Acum: de la ${fmt.lei(lo.x[0])} (${lo.n}) la ${fmt.lei(hi.x[0])} (${hi.n}).` : "",
+    foot: `Mediana prețurilor obișnuite din magazinele rețelei, în fiecare luni · toate panourile au aceeași scară · zona hașurată: acoperire redusă a colectării, înainte de ${dmy(lw)} · golurile sunt săptămâni fără preț obișnuit.`,
+    draw: (host, w) => smallMultiples(host, w, { x: X, domain: [Math.max(0, mn - pad), mx + pad], hatchTo: date(lw).getTime(), h: 130, opts: { noRef: true, fmtV: (v) => fmt.lei(v) },
+      items: nets.map((n) => ({ net: n, title: n + (isCopied(n) ? " *" : ""), value: lastOf(P.s[n].r) ? fmt.lei(lastOf(P.s[n].r)[0]) : "–",
+        series: [...nets.filter((m) => m !== n).map((m) => ({ v: P.s[m].r, muted: true })), { v: P.s[n].r, color: netColor(n), name: n, n: P.s[n].n }] })) }),
+    tableNode: table(W.map((d, i) => ({ d, i })).filter((q) => nets.some((n) => P.s[n].r[q.i] != null)).reverse(), [["Săptămâna", (q) => dmy(q.d)], ...nets.map((n) => [n, (q) => fmt.d(P.s[n].r[q.i], 2), "n"])], { limit: 15 }) });
+
+  // A2: share of weeks cheapest
+  e = sec("Cât de des este cea mai ieftină");
+  const ch = Object.entries(P.cheap).map(([n, [c, t]]) => ({ name: n, v: c / t, c, t })).filter((q) => q.t > 0).sort((a, b) => b.v - a.v);
+  if (ch.length) chartCard(e, { title: "Săptămâni în care rețeaua are cel mai mic preț obișnuit",
+    take: `${ch[0].name} a fost cea mai ieftină în ${fmt.sh(ch[0].v)} din săptămânile comparate (${ch[0].c} din ${ch[0].t}).`.replace(/(\d) %/g, "$1 %"),
+    foot: `Comparăm doar săptămânile în care cel puțin două rețele au preț obișnuit · n = săptămâni comparate pe rețea (${Math.min(...ch.map((q) => q.t))}–${Math.max(...ch.map((q) => q.t))}) · la egalitate, ambele rețele primesc săptămâna.`,
+    draw: (host, w) => barRows(host, w, { rows: ch.map((q) => ({ name: q.name, v: q.v, tip: [q.name, `cea mai ieftină în ${q.c} din ${q.t} săptămâni`] })), max: 1, fmtV: (v) => fmt.sh(v), tickFmt: (v) => fmt.sh(v), label: "Săptămâni cu cel mai mic preț" }),
+    tableNode: table(ch, [["Rețea", (q) => q.name], ["Săptămâni cea mai ieftină", (q) => q.c, "n"], ["Săptămâni comparate", (q) => q.t, "n"], ["Pondere", (q) => fmt.sh(q.v), "n"]]) });
+
+  // A3: where is it cheaper (stores, counties)
+  e = sec("Unde este mai ieftin");
+  const G = P.top, anyCopied = G.some((g) => g[5]);
+  const gRows = G.map((g) => ({ p: g[0], n: g[1], k: g[2], ex: g[3], since: g[4], _hatch: !!g[5], nc: g[6] }));
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cele mai mici prețuri obișnuite, pe magazine" }),
+    h("p", { class: "take", text: G.length ? `Cel mai mic preț: ${fmt.lei(G[0][0])} la ${G[0][1]}, în ${fmt.n(G[0][2])} ${G[0][2] === 1 ? "magazin" : "magazine"}.` : "Nu avem prețuri active." }),
+    anyCopied ? callout("Limită:", "rândurile hașurate sunt rețele cu prețuri parțial copiate: multe magazine primesc prețul unui magazin-santinelă, deci numărul de magazine și județele pot fi altele în realitate.") : null,
+    h("div", { class: "plot" }, table(gRows, [["Preț", (r) => fmt.lei(r.p), "n"], ["Rețea", (r) => r.n], ["Magazine", (r) => `${fmt.n(r.k)}<small>${r.nc} ${r.nc === 1 ? "județ" : "județe"}</small>`, "n"],
+      ["Exemple", (r) => r.ex.map((x) => `${esc(x[0])}<small>${esc([x[1], x[2]].filter(Boolean).join(", "))}</small>`).join("")], ["Preț din", (r) => dmy(r.since), "n"]], { limit: 10, hatchCol: 1 })),
+    h("p", { class: "foot", text: `Magazinele cu același preț în aceeași rețea sunt grupate · primele ${G.length} grupuri din ${fmt.n(P.ngroups)} · «preț din» = cea mai veche dată de început a prețului în grup; un preț vechi poate să nu mai fie actual · prețuri obișnuite active pe ${dmy(P.asof)}.` })]));
+
+  const cn = Object.keys(P.cty).filter((n) => P.cty[n].length).sort((a, b) => P.cty[b].length - P.cty[a].length);
+  if (cn.length) {
+    const [nLab, nSel] = select("net", cn.map((n) => [n, `${n} (${P.cty[n].length} ${P.cty[n].length === 1 ? "județ" : "județe"})`]), "Rețea: ");
+    nSel.value = cn.find((n) => !isCopied(n)) || cn[0];
+    const body = h("div"), take = h("p", { class: "take" });
+    const draw = () => { const n = nSel.value, md = P.live[n]?.med, rr = P.cty[n].map((c) => ({ c: c[0], k: c[1], m: c[2], lo: c[3], d: md ? c[2] - md : null, _hatch: isCopied(n) }));
+      const a = rr[0], b = rr.at(-1);
+      take.textContent = rr.length > 1 && b.m > a.m ? `La ${n}, mediana pe județ merge de la ${fmt.lei(a.m)} (${a.c}) la ${fmt.lei(b.m)} (${b.c}), adică ${fmt.pct(100 * (b.m / a.m - 1), 1)}.` : `La ${n}, prețul este același în toate județele cu date.`;
+      body.replaceChildren(table(rr, [["Județ", (r) => r.c], ["Magazine", (r) => fmt.n(r.k), "n"], ["Mediana", (r) => fmt.lei(r.m), "n"], ["Minim", (r) => fmt.lei(r.lo), "n"], ["Față de rețea", (r) => (r.d == null ? "–" : (r.d > 0 ? "+" : r.d < 0 ? "−" : "") + fmt.d(Math.abs(r.d), 2) + " lei") + `<small>${md ? fmt.sg(100 * (r.m / md - 1)) : ""}</small>`, "n"]], { limit: 15 })); };
+    nSel.onchange = draw;
+    e.append(h("figure", { class: "cc" }, [h("h3", { text: "Prețul pe județe, în aceeași rețea" }), take, h("div", { class: "ctl" }, [nLab]), h("div", { class: "plot" }, body),
+      h("p", { class: "foot", text: `Mediana prețurilor obișnuite active în magazinele rețelei din județ · «față de rețea» = diferența față de mediana națională a rețelei · prețurile copiate (rețelele cu *) arată aproape mereu aceeași valoare.` })]));
+    draw();
+  }
+
+  // A4: promotions
+  e = sec("Promoții");
+  const pr = Object.entries(P.promo).map(([net, q]) => ({ net, ...q })).sort((a, b) => b.n - a.n);
+  const pBelow = pr.filter((q) => q.nb >= 3 && q.below != null).sort((a, b) => b.below - a.below)[0];
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cât de des și cât de mult" }),
+    h("p", { class: "take", text: pr.length ? `Cele mai multe promoții: ${pr[0].net} (${pr[0].n} prețuri distincte la promoție), reducere mediană ${fmt.pct(pr[0].disc, 0)}.` + (pBelow ? ` La ${pBelow.net}, ${fmt.sh(pBelow.below)} din promoții sunt sub cel mai mic preț obișnuit din altă rețea.` : "") : "Nu am văzut promoții la acest produs." }),
+    pr.length ? h("div", { class: "plot" }, table(pr.map((q) => ({ ...q, _hatch: isCopied(q.net) })), [["Rețea", (q) => q.net], ["Timp la promoție", (q) => fmt.sh(q.share, 0) + "<small>din magazine-săptămâni</small>", "n"], ["Promoții", (q) => fmt.n(q.n), "n"],
+      ["Reducere mediană", (q) => (q.disc < 0 ? "date neclare" : fmt.pct(q.disc, 0)), "n"], ["Sub prețul obișnuit din altă rețea", (q) => (q.below == null ? "–" : fmt.sh(q.below) + `<small>n = ${q.nb}</small>`), "n"], ["Ultima promoție", (q) => `${fmt.lei(q.last[1])}<small>${dmy(q.last[0])}</small>`, "n"]])) : null,
+    h("p", { class: "foot", text: "O promoție = un preț marcat ca promoție, numărat o dată pe rețea, dată de început și preț (prețurile copiate nu se numără de mai multe ori) · reducerea = 1 − prețul la promoție / ultimul preț obișnuit din același magazin · «sub prețul obișnuit din altă rețea»: prețul la promoție este mai mic decât cel mai mic preț obișnuit din celelalte rețele în aceeași săptămână · Mega nu marchează promoțiile în date · o reducere negativă înseamnă că marcajul de promoție nu e sigur." })]));
+} catch (e) { fail(e); }
+</script></body></html>

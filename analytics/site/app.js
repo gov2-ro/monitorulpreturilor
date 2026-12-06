@@ -26,6 +26,7 @@ export const fmt = {
   d: (x, d = 1) => (x == null ? "–" : nf(d).format(x).replace("-", "−")),
   pct: (x, d = 1) => (x == null ? "–" : nf(d).format(x) + NB + "%"),
   sh: (x, d = 0) => (x == null ? "–" : nf(d).format(x * 100) + NB + "%"), // share 0..1
+  lei: (x, d = 2) => (x == null ? "–" : nf(d).format(x) + NB + "lei"),
   sg: (x, d = 1) => (x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + nf(d).format(Math.abs(x)) + NB + "%"),
 };
 export const date = (iso) => new Date(iso + "T00:00:00Z");
@@ -109,12 +110,12 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["metodologie.html", "Metodă și date"]];
+const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
 export const META = {};
 export async function boot() {
   try { Object.assign(META, await get("meta")); } catch (e) { console.error(e); }
   readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
-  const here = location.pathname.split("/").pop() || "index.html";
+  const here = { "produs.html": "produse.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
   const top = document.querySelector("header.top");
   top.append(h("div", { class: "wrap" }, [
     h("div", { class: "l1" }, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
@@ -232,7 +233,7 @@ export function lineChart(host, w, o) {
   }
   // y grid
   for (const v of yt) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v), class: "grid" }), txt(m.l - 6, Y(v) + 4, yl(v), "tk", { "text-anchor": "end" }));
-  if (!o.zero && dom[0] < 100 && dom[1] > 100) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(100), y2: Y(100), class: "axl" }));
+  if (!o.zero && !o.noRef && dom[0] < 100 && dom[1] > 100) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(100), y2: Y(100), class: "axl" }));
   svg.append(s("line", { x1: m.l, x2: w - m.r, y1: H - m.b, y2: H - m.b, class: "axl" }));
   // x ticks: first of month, at most 4 on a phone
   const ticks = []; const d0 = new Date(x0);
@@ -245,16 +246,19 @@ export function lineChart(host, w, o) {
     q.v.forEach((v, i) => { if (v == null) { return; } d += (i && q.v[i - 1] != null ? "L" : "M") + X(o.x[i]).toFixed(1) + " " + Y(v).toFixed(1); });
     svg.append(s("path", { d, class: "ln", stroke: q.muted ? "var(--muted-series)" : q.color || "var(--ink)", "stroke-width": q.muted ? 1.5 : 2, "data-net": q.net }));
   }
-  const last = prim.v.length - 1 - [...prim.v].reverse().findIndex((v) => v != null);
-  const lx = X(o.x[last]), ly = Y(prim.v[last]);
-  svg.append(s("circle", { cx: lx, cy: ly, r: 4, fill: prim.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 2 }));
-  if (o.end) svg.append(txt(lx + 8, ly + 5, fv(prim.v[last]), "val"));
+  const ri = [...prim.v].reverse().findIndex((v) => v != null), last = prim.v.length - 1 - ri;
+  if (ri >= 0) {
+    const lx = X(o.x[last]), ly = Y(prim.v[last]);
+    svg.append(s("circle", { cx: lx, cy: ly, r: 4, fill: prim.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 2 }));
+    if (o.end) svg.append(txt(lx + 8, ly + 5, fv(prim.v[last]), "val"));
+  }
   // crosshair + tip, snapped to the nearest week
   const cross = s("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink)", "stroke-width": 1, visibility: "hidden" });
   const dot = s("circle", { r: 4, fill: "var(--ink)", visibility: "hidden" });
   const valid = o.x.map((_, i) => i).filter((i) => prim.v[i] != null);
   const ov = s("rect", { class: "ov", x: m.l, y: m.t, width: w - m.l - m.r, height: H - m.t - m.b });
   const at = (e) => {
+    if (!valid.length) return;
     const r = svg.getBoundingClientRect(), px = e.clientX - r.left;
     const i = valid.reduce((b, j) => (Math.abs(X(o.x[j]) - px) < Math.abs(X(o.x[b]) - px) ? j : b), valid[0]);
     cross.setAttribute("x1", X(o.x[i])); cross.setAttribute("x2", X(o.x[i])); cross.setAttribute("visibility", "visible");
@@ -291,7 +295,7 @@ export function dotPlot(host, w, o) {
   const H = top + o.rows.length * rowH + bot, [d0, d1] = o.domain, X = lin(d0, d1, lw, w - rw);
   const fv = o.fmtV || ((v) => fmt.d(v, 1));
   const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
-  for (const v of niceTicks(d0, d1, phone ? 4 : 6)) svg.append(s("line", { x1: X(v), x2: X(v), y1: top, y2: H - bot, class: "grid" }), txt(X(v), H - 6, fmt.d(v, 0), "tk", { "text-anchor": "middle" }));
+  for (const v of niceTicks(d0, d1, phone ? 4 : 6)) svg.append(s("line", { x1: X(v), x2: X(v), y1: top, y2: H - bot, class: "grid" }), txt(X(v), H - 6, (o.tickFmt || ((z) => fmt.d(z, 0)))(v), "tk", { "text-anchor": "middle" }));
   if (o.ref) svg.append(s("line", { x1: X(o.ref.v), x2: X(o.ref.v), y1: top - 4, y2: H - bot, stroke: "var(--ink-2)", "stroke-width": 1 }),
     o.ref.label ? txt(X(o.ref.v), 11, o.ref.label, "", { "text-anchor": "middle" }) : null);
   o.rows.forEach((r, i) => {
@@ -316,7 +320,7 @@ export function dotPlot(host, w, o) {
 // ---------- stacked rows (fractions) ----------
 // rows [{name,star,segs:[{v,fill,tx,tip}],right,net}], o {mid, legend:[{fill,label}], rowH}
 export function stackRows(host, w, o) {
-  const phone = w < 640, rowH = o.rowH || 30, lw = phone ? 78 : 100, rw = o.rightW ?? (phone ? 60 : 90), top = o.mid ? 14 : 4, H = top + o.rows.length * rowH + 4;
+  const phone = w < 640, rowH = o.rowH || 30, lw = o.labelW || (phone ? 78 : 100), rw = o.rightW ?? (phone ? 60 : 90), top = o.mid ? 14 : 4, H = top + o.rows.length * rowH + 4;
   if (o.legend) host.append(h("div", { class: "chips", style: "margin-bottom:8px" }, o.legend.map((l) => h("span", { class: "chip", style: "cursor:default;height:28px" }, [h("i", { style: `background:${l.fill}` }), l.label]))));
   const X = lin(0, 1, lw, w - rw), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
   o.rows.forEach((r, i) => {
@@ -351,6 +355,26 @@ export function barRows(host, w, o) {
   host.append(svg); return svg;
 }
 
+// ---------- heatmap (diverging fill around 0; cell text stays --ink) ----------
+export const mix = (v, scale) => { const t = Math.max(-1, Math.min(1, v / scale)), k = Math.round(Math.abs(t) * 80); return `color-mix(in srgb, var(${t >= 0 ? "--div-hi" : "--div-lo"}) ${k}%, var(--div-mid))`; };
+// generic heatmap: cell(i,j) -> {text,fill,hatch,tip} | null
+export function heat(host, w, o) {
+  const lw = o.lw, top = 24, ch = 30, cw = (w - lw) / o.cols.length, H = top + o.rows.length * ch + 2;
+  const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label });
+  o.cols.forEach((c, j) => svg.append(txt(lw + cw * (j + 0.5), 15, c, "lbl", { "text-anchor": "middle" })));
+  o.rows.forEach((r, i) => {
+    svg.append(txt(0, top + i * ch + ch / 2 + 4, r, "lbl"));
+    o.cols.forEach((_, j) => {
+      const c = o.cell(i, j); if (!c) return;
+      const x = lw + cw * j, y = top + i * ch, g = s("g", { tip: c.tip });
+      g.append(s("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, style: `fill:${c.fill}` }));
+      if (c.hatch) g.append(s("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, fill: "url(#hatch)" }));
+      g.append(txt(x + cw / 2, y + ch / 2 + 4, c.text, "tk hv", { "text-anchor": "middle" }));
+      svg.append(g);
+    });
+  });
+  host.append(svg);
+}
 export function sparkline(vals, wd = 80, ht = 20) {
   const pts = vals.map((y, i) => [i, y]).filter((p) => p[1] != null);
   if (pts.length < 2) return "";

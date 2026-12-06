@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disponibilitate · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
+try {
+  const D = await get("disponibilitate");
+  const C = D.classes.total, tot = Object.values(C).reduce((a, b) => a + b, 0), one = C["o singură rețea"] || 0, every = C["peste tot"] || 0;
+  main.append(opener(`<mark>${fmt.sh(one / tot)}</mark> dintre produse apar într-o singură rețea; doar ${fmt.sh(every / tot, 1)} sunt «peste tot».`,
+    `Numărăm produsele (același cod) cu un preț activ pe ${dmy(D.asof)}, în ${D.per_network.length} rețele: ${fmt.n(D.n_products)} de produse. «Peste tot» = în cel puțin 5 rețele și în cel puțin jumătate din magazinele rețelelor fără prețuri copiate.`));
+  main.append(callout("Atenție la citire:", "sursa nu spune când un produs dispare dintr-un magazin. Un preț rămâne «activ» până la următoarea schimbare, chiar dacă produsul nu se mai vinde. Aici «are produsul» înseamnă «sursa a dat un preț pentru el în acel magazin și magazinul încă este citit»."));
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+  const ord = D.per_network.map((q) => q.name), isA = (n) => COPIED.includes(n);
+
+  // D1 products per network
+  let e = sec("Câte produse are fiecare rețea");
+  const pn = D.per_network, big = pn[0], small = pn.at(-1);
+  chartCard(e, { title: "Produse cu preț activ, pe rețea",
+    take: `${big.name} are cele mai multe produse (${fmt.n(big.live)}); ${small.name} cele mai puține (${fmt.n(small.live)}).`,
+    foot: `n = produse cu cel puțin un preț activ în rețea pe ${dmy(D.asof)} · în tabel: produsele cu un preț nou în ultimele ${D.recent_days} de zile și produsele care apar doar în acea rețea · sursa caută doar produsele pe care le-a văzut deja, în afară de scanarea completă săptămânală.`,
+    draw: (host, w) => barRows(host, w, { rows: pn.map((q) => ({ name: q.name, v: q.live, tip: [q.name, fmt.n(q.live) + " produse active", fmt.n(q.recent) + ` cu preț nou în ${D.recent_days} de zile`, fmt.n(q.excl) + " doar aici"] })), max: Math.ceil(big.live / 5000) * 5000, fmtV: (v) => fmt.n(v), tickFmt: (v) => fmt.n(v / 1000) + " mii", label: "Produse pe rețea" }),
+    tableNode: table(pn, [["Rețea", (q) => q.name], ["Produse active", (q) => fmt.n(q.live), "n"], [`Preț nou în ${D.recent_days} de zile`, (q) => fmt.n(q.recent), "n"], ["Doar în această rețea", (q) => fmt.n(q.excl) + `<small>${fmt.sh(q.excl / q.live)}</small>`, "n"]]) });
+
+  const J = (a, b) => D.pairs[`${a}|${b}`] || D.pairs[`${b}|${a}`];
+  let best = null; for (const a of ord) for (const b of ord) if (a < b) { const p = J(a, b); if (p && (!best || p[1] > best.j)) best = { a, b, j: p[1], c: p[0] }; }
+  chartCard(e, { title: "Cât de asemănătoare sunt sortimentele",
+    take: `Cea mai mare suprapunere: ${best.a} și ${best.b}, ${fmt.n(best.c)} produse comune (${fmt.sh(best.j)} din produsele celor două la un loc).`,
+    foot: "Celula = produse comune / produsele din cel puțin una dintre cele două rețele (indicele Jaccard) · numărul de produse comune în tooltip și în tabel · rețelele, în ordinea numărului de produse.",
+    draw: (host, w) => heat(host, w, { rows: ord, cols: ord.map((n) => (w < 640 ? n.slice(0, 3) : n)), lw: w < 640 ? 76 : 100, label: "Produse comune între rețele",
+      cell: (i, j) => { if (i === j) return null; const p = J(ord[i], ord[j]); return p && { text: fmt.d(100 * p[1], 0), fill: `color-mix(in srgb, var(--o6) ${Math.round(Math.min(1, p[1] / 0.5) * 80)}%, var(--div-mid))`, tip: [`${ord[i]} și ${ord[j]}`, fmt.n(p[0]) + " produse comune", "Jaccard " + fmt.sh(p[1], 1)] }; } }),
+    tableNode: table(ord.flatMap((a) => ord.filter((b) => a < b && J(a, b)).map((b) => ({ a, b, p: J(a, b) }))).sort((x, y) => y.p[1] - x.p[1]), [["Rețea", (q) => q.a], ["Cu", (q) => q.b], ["Produse comune", (q) => fmt.n(q.p[0]), "n"], ["Jaccard", (q) => fmt.sh(q.p[1], 1), "n"]], { limit: 15 }) });
+
+  // D2 breadth
+  e = sec("În câte magazine ale rețelei se găsește un produs");
+  const BR = Object.entries(D.breadth).map(([net, q]) => ({ net, ...q, lo: q.hist[0] / q.n, hi: q.hist.slice(5).reduce((a, b) => a + b, 0) / q.n }));
+  const ramp = [["var(--o1)", "var(--o1t)"], ["var(--o4)", "var(--o4t)"], ["var(--o7)", "var(--o7t)"]];
+  const wide = [...BR].sort((a, b) => b.hi - a.hi)[0], narrow = [...BR].sort((a, b) => a.hi - b.hi)[0];
+  const TA = Object.entries(D.tierA_breadth);
+  chartCard(e, { title: "Câte produse sunt în multe sau în puține magazine",
+    callout: callout("Limită:", `la ${TA.map(([n]) => n).join(", ")}, sursa copiază lista de prețuri a unui magazin-santinelă în toate celelalte; acolo un produs pare prezent în ${TA.length ? fmt.sh(TA[0][1].med) : "aproape 100 %"} din magazine. Nu arătăm aceste rețele aici.`),
+    take: wide && narrow ? `La ${wide.net}, ${fmt.sh(wide.hi)} dintre produse sunt în cel puțin jumătate din magazine; la ${narrow.net}, doar ${fmt.sh(narrow.hi)}.` : "",
+    foot: `Pentru fiecare produs: magazinele rețelei cu preț activ / magazinele rețelei citite în ultimele 30 de zile · n = produse; magazine citite în tabel · rețele fără prețuri copiate.`,
+    draw: (host, w) => stackRows(host, w, { label: "Răspândirea produselor în magazine", rightW: w < 640 ? 50 : 90, legend: [{ fill: ramp[0][0], label: "sub 10 % din magazine" }, { fill: ramp[1][0], label: "10–50 %" }, { fill: ramp[2][0], label: "50 % sau mai mult" }],
+      rows: BR.map((q) => ({ name: q.net, right: fmt.n(q.n), segs: [q.lo, 1 - q.lo - q.hi, q.hi].map((v, k) => ({ v, fill: ramp[k][0], tx: ramp[k][1], tip: [q.net, ["sub 10 %", "10–50 %", "50 % sau mai mult"][k] + " din magazine: " + fmt.sh(v, 1) + " din produse", "n = " + fmt.n(q.n) + " produse", fmt.n(q.stores) + " magazine citite"] })) })) }),
+    tableNode: table(BR, [["Rețea", (q) => q.net], ["Produse", (q) => fmt.n(q.n), "n"], ["Magazine citite", (q) => fmt.n(q.stores), "n"], ["Mediana răspândirii", (q) => fmt.sh(q.med, 1), "n"], ["≥ 50 % din magazine", (q) => fmt.sh(q.ge50, 1), "n"], ["< 10 % din magazine", (q) => fmt.sh(q.lt10, 1), "n"]]) });
+
+  const SB = D.size_bucket, SF = D.size_fmt, nb = [...new Set(SB.map((q) => q.net))].sort((a, b) => NETS.indexOf(a) - NETS.indexOf(b)), B = Object.keys(BL);
+  const cellB = (n, b) => SB.find((q) => q.net === n && q.bucket === b);
+  chartCard(e, { title: "Câte produse are un magazin, după mărimea localității",
+    take: (() => { const p = nb.map((n) => ({ n, a: cellB(n, "<5k") || cellB(n, "5–20k"), b: cellB(n, ">300k") || cellB(n, "100–300k") })).filter((q) => q.a && q.b).sort((x, y) => y.b.med / y.a.med - x.b.med / x.a.med)[0];
+      return p ? `La ${p.n}, un magazin din ${BL[p.b.bucket]} are de ${fmt.d(p.b.med / p.a.med, 1)} ori mai multe produse decât unul din ${BL[p.a.bucket]} (mediană ${fmt.n(p.b.med)} față de ${fmt.n(p.a.med)}).` : ""; })(),
+    foot: "Mediana produselor cu preț activ pe magazin; doar magazinele citite în ultimele 30 de zile · celulele hașurate au sub 10 magazine · formatul magazinului este în tabel · rețele fără prețuri copiate.",
+    draw: (host, w) => heat(host, w, { rows: nb, cols: B.map((b) => BL[b]), lw: w < 640 ? 76 : 100, label: "Produse pe magazin",
+      cell: (i, j) => { const c = cellB(nb[i], B[j]); if (!c) return null; const all = SB.filter((q) => q.net === nb[i]).map((q) => q.med), mx = Math.max(...all);
+        return { text: fmt.n(c.med), fill: `color-mix(in srgb, var(--o6) ${Math.round((c.med / mx) * 80)}%, var(--div-mid))`, hatch: c.n < 10, tip: [`${nb[i]} · ${BL[B[j]]}`, fmt.n(c.med) + " produse (mediană)", "n = " + c.n + " magazine"] }; } }),
+    tableNode: table(SF.sort((a, b) => NETS.indexOf(a.net) - NETS.indexOf(b.net) || b.med - a.med), [["Rețea", (q) => q.net], ["Format", (q) => q.fmt], ["Produse pe magazin", (q) => fmt.n(q.med), "n"], ["Magazine", (q) => q.n, "n"]]) });
+
+  // D3 listings per month
+  e = sec("Produse noi pe lună");
+  const L = D.listings, ms = L.months.filter((m) => m >= "2026-05"), mi = L.months.indexOf(ms[0]), X = ms.map((m) => date(m + "-01").getTime());
+  const LN = NETS.filter((n) => L.series[n]);
+  e.append(callout("Limită:", "nu putem număra produsele scoase din magazine: sursa nu marchează lipsa unui produs. De aceea nu arătăm durata de viață a unui produs într-o rețea."));
+  chartCard(e, { title: "Produse văzute prima dată în rețea, pe lună",
+    take: "Valorile mari arată mai ales când colectarea a căutat mai multe produse (scanarea completă, de la sfârșitul lui septembrie), nu neapărat produse noi pe raft.",
+    foot: `Prima zi în care sursa a dat un preț pentru produs în rețea, doar prețuri citite direct (nu copiate) · aprilie lipsește: atunci începe istoricul, deci toate produsele par noi · fiecare panou are propria scară, de la zero · ${ms[0]}–${ms.at(-1)}.`,
+    draw: (host, w) => smallMultiples(host, w, { x: X, zero: true, h: 120, items: LN.map((n) => { const v = L.series[n].slice(mi); return { net: n, title: n, value: fmt.n(v.reduce((a, b) => a + b, 0)), series: [{ v, color: netColor(n), name: n }], fmtV: (z) => fmt.n(z) }; }) }),
+    tableNode: table(ms.map((m, k) => ({ m, k })), [["Luna", (q) => q.m], ...LN.map((n) => [n, (q) => fmt.n(L.series[n][mi + q.k]), "n"])]) });
+
+  // D4 everywhere vs niche
+  e = sec("Peste tot sau doar într-un loc");
+  const K = ["peste tot", "multe rețele, puține magazine", "2–4 rețele", "o singură rețea"], kr = [["var(--o7)", "var(--o7t)"], ["var(--o5)", "var(--o5t)"], ["var(--o3)", "var(--o3t)"], ["var(--o1)", "var(--o1t)"]];
+  const BC = D.classes.by_cat, rowsC = [{ cat: "Toate produsele", n: tot, k: C }, ...BC];
+  const topEv = [...BC].sort((a, b) => (b.k["peste tot"] || 0) / b.n - (a.k["peste tot"] || 0) / a.n)[0];
+  chartCard(e, { title: "Cât de răspândite sunt produsele, pe categorii",
+    take: `Cele mai răspândite produse sunt la ${topEv.cat}: ${fmt.sh((topEv.k["peste tot"] || 0) / topEv.n)} sunt «peste tot».`,
+    foot: "«Peste tot»: cel puțin 5 rețele și cel puțin jumătate din magazine (mediana rețelelor fără prețuri copiate) · «multe rețele, puține magazine»: cel puțin 5 rețele, sub jumătate din magazine · n = produse cu preț activ, în tabel · primele 12 categorii după numărul de produse.",
+    draw: (host, w) => stackRows(host, w, { label: "Clase de răspândire pe categorii", rowH: 30, labelW: w < 640 ? 110 : 230, rightW: w < 640 ? 44 : 70, legend: K.map((l, k) => ({ fill: kr[k][0], label: l })),
+      rows: rowsC.map((c) => ({ name: w < 640 ? (c.cat.length > 15 ? c.cat.slice(0, 14) + "…" : c.cat) : (c.cat.length > 32 ? c.cat.slice(0, 31) + "…" : c.cat), right: fmt.n(c.n), segs: K.map((l, k) => ({ v: (c.k[l] || 0) / c.n, fill: kr[k][0], tx: kr[k][1], tip: [c.cat, `${l}: ${fmt.sh((c.k[l] || 0) / c.n, 1)}`, "n = " + fmt.n(c.n) + " produse"] })) })) }),
+    tableNode: table(rowsC, [["Categorie", (c) => c.cat], ...K.map((l) => [l, (c) => fmt.sh((c.k[l] || 0) / c.n, 1) + `<small>${fmt.n(c.k[l] || 0)}</small>`, "n"]), ["Produse", (c) => fmt.n(c.n), "n"]]) });
+} catch (e) { fail(e); }
+</script></body></html>

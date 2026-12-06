@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geografie · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
+const BLL = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
+const sg1 = (v) => fmt.sg(v - 100);
+// county map: plain SVG from the GeoJSON; val(nameRo) -> {fill, hatch, tip} | null
+function countyMap(host, w, gj, names, val) {
+  const k = Math.cos((46 * Math.PI) / 180), x0 = 20.2, x1 = 29.8, y0 = 43.55, y1 = 48.3, W = Math.min(w, 640), sc = W / ((x1 - x0) * k), H = Math.round((y1 - y0) * sc);
+  const P = ([lo, la]) => `${((lo - x0) * k * sc).toFixed(1)},${((y1 - la) * sc).toFixed(1)}`;
+  const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: "map", role: "img", "aria-label": "Harta județelor" });
+  for (const f of gj.features) {
+    const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+    const d = polys.map((p) => p.map((r) => "M" + r.map(P).join("L") + "Z").join("")).join("");
+    const nm = names[f.properties.name] || f.properties.name, v = val(nm);
+    const el = s("g", { tip: v?.tip || [nm, "fără date"] }, [s("path", { d, style: `fill:${v ? v.fill : "var(--line)"}` })]);
+    if (v?.hatch) el.append(s("path", { d, fill: "url(#hatch)" }));
+    svg.append(el);
+  }
+  host.append(svg);
+}
+const legend = (lo, hi, scale) => h("div", { class: "legend-row" }, [h("span", { text: lo }), ...[-1, -0.5, 0, 0.5, 1].map((t) => h("i", { style: `background:${mix(t * scale, scale)}` })), h("span", { text: hi }), h("span", {}, [h("i", { style: "background:var(--line)" }), "fără date"]), h("span", {}, [h("i", { class: "hatch", style: "background-color:var(--surface)" }), "sub 3 magazine"])]);
+try {
+  const [G, gj] = await Promise.all([get("geografie"), fetch("data/judete.geojson").then((r) => r.json())]);
+  const ord = NETS.filter((n) => G.networks.includes(n)), isA = (n) => COPIED.includes(n);
+  // headline: strongest town-size effect among networks without copies (n >= 30)
+  let top = null;
+  for (const n of ord) if (!isA(n)) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!top || Math.abs(c.med - 100) > Math.abs(top.v - 100))) top = { n, b, v: c.med, k: c.n }; }
+  main.append(opener(`La ${top.n}, magazinele din ${BLL[top.b]} sunt cu <mark>${fmt.pct(Math.abs(top.v - 100), 1)}</mark> mai ${top.v > 100 ? "scumpe" : "ieftine"} decât mediana rețelei.`,
+    `Comparăm prețul fiecărui magazin cu mediana propriei rețele, pe aceleași produse: 100 = mediana rețelei. Magazinele au cel puțin 50 de produse comparate, în ultimele 30 de zile. ${fmt.n(G.n_stores)} de magazine. Pentru ${COPIED.join(", ")} folosim doar prețurile citite direct, nu pe cele copiate.`));
+  main.append(callout("Atenție la citire:", `la ${COPIED.join(", ")}, multe prețuri din magazine sunt copiate de la 2–3 magazine-santinelă; aici folosim doar prețurile citite direct sau confirmate de o citire. În zonele cu peste 50 de magazine pe o rază de căutare, sursa poate omite magazinele cele mai scumpe.`));
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+
+  // B1 county map + ranking per network
+  let e = sec("Pe județe, în aceeași rețea");
+  const cnt = (n) => G.b1[n].filter((c) => c[1] >= 3).length;
+  const [nLab, nSel] = select("net", ord.map((n) => [n, n + (isA(n) ? " *" : "")]), "Rețea: ");
+  nSel.value = ord.filter((n) => !isA(n)).sort((a, b) => cnt(b) - cnt(a))[0];
+  let allC = false;
+  const btn = h("button", { class: "btn", type: "button", text: "Toate județele", onclick: () => { allC = !allC; btn.textContent = allC ? "Doar extremele" : "Toate județele"; mc.redraw(); } });
+  const take = () => { const n = nSel.value, c = G.b1[n].filter((q) => q[1] >= 3); return c.length > 1 ? `La ${n}, cel mai ieftin județ: ${c[0][0]} (${fmt.d(c[0][2])}); cel mai scump: ${c.at(-1)[0]} (${fmt.d(c.at(-1)[2])}).` : `La ${n} sunt prea puține magazine pe județ pentru o comparație.`; };
+  let mc = null;
+  mc = chartCard(e, { title: "Prețul magazinelor pe județ, față de mediana rețelei", controls: [nLab, btn], take: take(),
+    foot: "", draw: (host, w) => {
+      const n = nSel.value, by = Object.fromEntries(G.b1[n].map((c) => [c[0], c])), sc = 4;
+      mc && mc.setTake(take());
+      const wrap = h("div", { class: "duo" }); host.append(wrap);
+      const a = h("div"), b = h("div"); wrap.append(a, b);
+      countyMap(a, Math.floor(w >= 900 ? (w - 24) / 2 : w), gj, G.geo_names, (nm) => { const c = by[nm]; return c && { fill: mix(c[2] - 100, sc), hatch: c[1] < 3, tip: [nm, n, fmt.d(c[2]) + " față de 100", "n = " + c[1] + " magazine", isA(n) ? "doar prețuri citite" : ""].filter(Boolean) }; });
+      a.append(legend("mai ieftin", "mai scump", sc));
+      const rr = G.b1[n].filter((c) => c[1] >= 3), vis = allC || rr.length <= 10 ? rr : [...rr.slice(0, 5), ...rr.slice(-5)];
+      if (vis.length) { const vs = vis.map((c) => c[2]); dotPlot(b, Math.floor(w >= 900 ? (w - 24) / 2 : w), { rows: vis.map((c) => ({ name: c[0], v: c[2], n: c[1], color: netColor(n), tip: [c[0], fmt.d(c[2]), "n = " + c[1] + " magazine"] })),
+        domain: [Math.min(98, Math.floor(Math.min(...vs))), Math.max(102, Math.ceil(Math.max(...vs)))], ref: { v: 100, label: "mediana rețelei" }, showN: true, rowH: allC ? 22 : 28, labelW: 104, label: "Județe" }); }
+      mc && mc.setFoot(`Mediana magazinelor din județ · n = ${fmt.n(G.b1[n].reduce((t, c) => t + c[1], 0))} magazine în ${G.b1[n].length} județe; lista are doar județele cu cel puțin 3 magazine · culoarea: albastru = sub mediana rețelei, portocaliu = peste; scala se oprește la ±4 % · ${isA(n) ? "rețea cu prețuri copiate: doar prețurile citite direct (vezi mai jos)." : "ultimele 30 de zile."}`);
+    },
+    tableNode: (() => { const d = h("div"); return d; })() });
+  const refillB1 = () => { const d = mc.fig.querySelector("details"); d.replaceChildren(h("summary", { text: "Vezi datele ca tabel" }), table(G.b1[nSel.value], [["Județ", (c) => c[0]], ["Față de rețea", (c) => fmt.d(c[2]), "n"], ["Magazine", (c) => c[1], "n"]], { limit: 15 })); };
+  nSel.onchange = () => { mc.redraw(); refillB1(); }; mc.redraw(); refillB1();
+
+  // B2 Bucharest / large cities / rest
+  e = sec("București, orașele mari și restul țării");
+  const AR = ["București", "Orașe peste 100.000", "Restul țării"];
+  const b2 = ord.map((n) => ({ n, ...Object.fromEntries(AR.map((a) => [a, G.b2[n][a]])), _hatch: isA(n) }));
+  let bd = null; b2.forEach((r) => { if (!isA(r.n) && r[AR[0]] && r[AR[2]] && r[AR[0]][0] >= 10 && r[AR[2]][0] >= 10) { const d = r[AR[0]][1] - r[AR[2]][1]; if (!bd || Math.abs(d) > Math.abs(bd.d)) bd = { n: r.n, d, a: r[AR[0]][1], c: r[AR[2]][1] }; } });
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Prețul magazinelor pe zone, față de mediana rețelei" }),
+    h("p", { class: "take", text: bd ? `Cea mai mare diferență: ${bd.n}, București ${fmt.d(bd.a)} față de restul țării ${fmt.d(bd.c)}.` : "" }),
+    h("div", { class: "plot" }, table(b2, [["Rețea", (r) => r.n + (isA(r.n) ? " *" : "")], ...AR.map((a) => [a, (r) => (r[a] ? `${fmt.d(r[a][1])}<small>n = ${fmt.n(r[a][0])}</small>` : "–"), "n"])], { hatchCol: 0 })),
+    h("p", { class: "foot", text: "Mediana magazinelor din zonă (100 = mediana rețelei) · «orașe peste 100.000» = localitățile cu peste 100.000 de locuitori, fără București (recensământul 2021) · * rețele cu prețuri copiate: doar prețurile citite direct." })]));
+
+  // B3 variance decomposition
+  e = sec("Diferențe regionale sau locale?");
+  const b3all = ord.filter((n) => G.b3[n]).map((n) => ({ net: n, ...G.b3[n] })), b3 = b3all.filter((q) => q.sd_pct >= 0.2), flat = b3all.filter((q) => q.sd_pct < 0.2).map((q) => q.net);
+  const reg = [...b3].filter((q) => !isA(q.net)).sort((a, b) => b.county - a.county)[0];
+  const ramp = [["var(--o7)", "var(--o7t)"], ["var(--o4)", "var(--o4t)"], ["var(--o1)", "var(--o1t)"]], lab3 = ["între județe", "între localitățile din județ", "în aceeași localitate"];
+  chartCard(e, { title: "Unde apar diferențele dintre magazinele aceleiași rețele",
+    take: reg ? `La ${reg.net}, ${fmt.sh(reg.county)} din diferențele dintre magazine sunt între județe; restul sunt între localități sau între magazinele aceleiași localități.` : "",
+    foot: `Împărțim variația logaritmului indicelui de magazin în trei părți (analiza variației) · n = ${b3.length ? fmt.n(Math.min(...b3.map((q) => q.n))) + "–" + fmt.n(Math.max(...b3.map((q) => q.n))) : "–"} magazine pe rețea · dreapta: abaterea standard a magazinelor, în %${flat.length ? ` · nu arătăm ${flat.join(", ")}: abaterea standard este sub 0,2 %, deci magazinele au practic același preț` : ""}.`,
+    draw: (host, w) => stackRows(host, w, { label: "Descompunerea variației", rightW: w < 640 ? 56 : 90, legend: lab3.map((l, k) => ({ fill: ramp[k][0], label: l })),
+      rows: b3.map((q) => ({ name: q.net, star: isA(q.net), right: "±" + fmt.pct(q.sd_pct, 1), segs: [q.county, q.uat, q.within].map((v, k) => ({ v, fill: ramp[k][0], tx: ramp[k][1], tip: [q.net, `${lab3[k]}: ${fmt.sh(v, 1)}`, `n = ${fmt.n(q.n)} magazine`] })) })) }),
+    tableNode: table(b3all.map((q) => ({ ...q, _hatch: isA(q.net) })), [["Rețea", (q) => q.net], ["Între județe", (q) => fmt.sh(q.county, 1), "n"], ["Între localități", (q) => fmt.sh(q.uat, 1), "n"], ["În localitate", (q) => fmt.sh(q.within, 1), "n"], ["Abatere standard", (q) => fmt.pct(q.sd_pct, 1), "n"], ["Magazine", (q) => fmt.n(q.n), "n"], ["Localități cu 2+ magazine", (q) => q.n_uat_multi, "n"]]) });
+
+  // C1 town size
+  e = sec("Mărimea localității");
+  const B = G.buckets;
+  chartCard(e, { title: "Prețul magazinelor după mărimea localității",
+    take: `${top.n}: ${fmt.d(top.v)} în ${BLL[top.b]} (n = ${top.k}). Pentru celelalte rețele fără prețuri copiate, diferențele sunt de cel mult câteva zecimi până la 2 puncte.`,
+    foot: "Mediana magazinelor din grupă (100 = mediana rețelei); n în tooltip și în tabel · celulele hașurate au sub 10 magazine · grupele după populația localității (recensământul 2021); peste 300.000 de locuitori este doar București · * rețele cu prețuri copiate: doar prețurile citite direct; în tabel apare și valoarea cu copii.",
+    draw: (host, w) => heat(host, w, { rows: ord.map((n) => n + (isA(n) ? " *" : "")), cols: B.map((b) => BL[b]), lw: w < 640 ? 84 : 110, label: "Indicele magazinelor după mărimea localității",
+      cell: (i, j) => { const n = ord[i], c = G.c1[n][B[j]]; return c && c.n ? { text: fmt.d(c.med), fill: mix(c.med - 100, 4), hatch: c.n < 10, tip: [`${n} · ${BL[B[j]]}`, fmt.d(c.med), "n = " + c.n + " magazine", isA(n) ? "doar prețuri citite" : ""].filter(Boolean) } : null; } }),
+    tableNode: table(ord.map((n) => ({ n, _hatch: isA(n) })), [["Rețea", (r) => r.n], ...B.map((b) => [BL[b], (r) => { const c = G.c1[r.n][b]; return c && c.n ? `${fmt.d(c.med)}<small>n = ${c.n}${isA(r.n) && c.rel_med != null ? ` · copiate: ${fmt.d(c.rel_med)}` : ""}</small>` : "–"; }, "n"])]) });
+
+  // C2 format vs town size
+  const c2n = Object.keys(G.c2).filter((n) => Object.keys(G.c2[n]).length);
+  const [fLab, fSel] = select("fmt", c2n.map((n) => [n, n]), "Rețea: ");
+  let fc = null;
+  fc = chartCard(e, { title: "Formatul magazinului sau mărimea localității?", controls: [fLab],
+    take: "", foot: "Formatul vine din numele magazinului: la Profi, numele «PROFI …» față de numele de localitate (de obicei magazine Profi Loco); la Mega, «MI» (Mega Image) față de «SG» (Shop&Go); la Carrefour, Express, Market sau tipul din sursă · celulele hașurate au sub 10 magazine.",
+    draw: (host, w) => { const n = fSel.value, F = Object.keys(G.c2[n]);
+      const big = F.map((f) => ({ f, t: Object.values(G.c2[n][f]).reduce((a, c) => a + c[0], 0) })).sort((a, b) => b.t - a.t);
+      fc && fc.setTake(F.length > 1 ? `La ${n}, comparăm formatele în aceeași grupă de localități: ${big.slice(0, 2).map((q) => `${q.f} (${q.t} magazine)`).join(" și ")}.` : "");
+      heat(host, w, { rows: F, cols: B.map((b) => BL[b]), lw: w < 640 ? 130 : 220, label: "Format și mărimea localității",
+        cell: (i, j) => { const c = G.c2[n][F[i]][B[j]]; return c ? { text: fmt.d(c[1]), fill: mix(c[1] - 100, 4), hatch: c[0] < 10, tip: [`${F[i]} · ${BL[B[j]]}`, fmt.d(c[1]), "n = " + c[0] + " magazine"] } : null; } }); },
+    tableNode: h("div") });
+  const refillC2 = () => { const n = fSel.value, F = Object.keys(G.c2[n]); fc.fig.querySelector("details").replaceChildren(h("summary", { text: "Vezi datele ca tabel" }), table(F.map((f) => ({ f })), [["Format", (r) => r.f], ...B.map((b) => [BL[b], (r) => { const c = G.c2[n][r.f][b]; return c ? `${fmt.d(c[1])}<small>n = ${c[0]}</small>` : "–"; }, "n"])])); };
+  fSel.onchange = () => { fc.redraw(); refillC2(); }; fc.redraw(); refillC2();
+
+  // C3 / B4: presence and the cheapest network nearby
+  e = sec("Ce rețele sunt aproape");
+  const C3 = G.c3, lv = G.levels;
+  const vil = C3["<5k"], cap = C3[">300k"];
+  chartCard(e, { title: "Cât din populație are rețeaua în propria localitate",
+    take: `În localitățile sub 5.000 de locuitori, ${fmt.sh(1 - vil.pop_store / vil.pop)} din oameni nu au niciun magazin urmărit în localitate.`,
+    foot: `Pondere din populația grupei (recensământul 2021) care are cel puțin un magazin al rețelei în propria localitate (UAT) · ${fmt.n(Object.values(C3).reduce((t, c) => t + c.uats, 0))} UAT-uri; ultima coloană a tabelului: fără niciun magazin urmărit · prezența în localitate nu înseamnă că rețeaua e cea mai apropiată.`,
+    draw: (host, w) => heat(host, w, { rows: ord, cols: B.map((b) => BL[b]), lw: w < 640 ? 76 : 100, label: "Prezența rețelelor după mărimea localității",
+      cell: (i, j) => { const v = C3[B[j]].net_share[ord[i]] || 0; return { text: fmt.sh(v), fill: `color-mix(in srgb, var(--o6) ${Math.round(v * 80)}%, var(--div-mid))`, tip: [`${ord[i]} · ${BL[B[j]]}`, fmt.sh(v, 1) + " din populație", `n = ${fmt.n(C3[B[j]].uats)} UAT-uri`] }; } }),
+    tableNode: table(B.map((b) => ({ b, ...C3[b] })), [["Grupă", (r) => BL[r.b]], ["UAT-uri", (r) => fmt.n(r.uats), "n"], ["Populație", (r) => fmt.n(r.pop), "n"], ...ord.map((n) => [n, (r) => fmt.sh(r.net_share[n] || 0), "n"]), ["Fără magazin urmărit", (r) => fmt.sh(1 - r.pop_store / r.pop), "n"]]) });
+  const lrows = B.filter((b) => C3[b].cheap_level != null).map((b) => ({ name: BL[b], v: C3[b].cheap_level, n: C3[b].pop_store, tip: [BL[b], `cea mai ieftină rețea din localitate: ${fmt.d(C3[b].cheap_level)} (medie ponderată)`, `n = ${fmt.n(C3[b].pop_store)} locuitori cu magazin urmărit`] }));
+  chartCard(e, { title: "Prețul celei mai ieftine rețele din localitate",
+    take: `Un locuitor dintr-o localitate sub 5.000 de locuitori, cu magazin urmărit, are cea mai ieftină rețea la ${fmt.d(vil.cheap_level)}; în București, la ${fmt.d(cap.cheap_level)} (100 = mediana rețelelor).`,
+    foot: "Pentru fiecare localitate luăm cea mai ieftină rețea prezentă, după nivelul național al rețelei (mediana raporturilor, pagina Rețele), și facem media ponderată cu populația · nu conține diferențele dintre magazinele aceleiași rețele · localitățile fără magazin urmărit nu intră.",
+    draw: (host, w) => dotPlot(host, w, { rows: lrows, domain: [Math.min(94, Math.floor(Math.min(...lrows.map((r) => r.v)) - 1)), Math.max(102, Math.ceil(Math.max(...lrows.map((r) => r.v)) + 1))], ref: { v: 100, label: "mediana rețelelor" }, showN: true, labelW: w < 640 ? 84 : 110, label: "Cea mai ieftină rețea din localitate" }),
+    tableNode: table(B.map((b) => ({ b, ...C3[b] })), [["Grupă", (r) => BL[r.b]], ["Nivel", (r) => fmt.d(r.cheap_level), "n"], ...ord.map((n) => [`Cea mai ieftină: ${n}`, (r) => fmt.sh(r.cheap_share[n] || 0), "n"])]) });
+  // B4 county map: share of the population with a cheap network in its own locality
+  const b4 = G.b4, b4m = Object.fromEntries(b4.map((c) => [c.county, c])), cn = G.cheap_nets.join(", ");
+  const low = b4.slice(0, 3), totP = b4.reduce((a, c) => a + c.pop, 0), totC = b4.reduce((a, c) => a + c.cheap_share * c.pop, 0);
+  chartCard(e, { title: "Cine are o rețea ieftină în propria localitate",
+    take: `${fmt.sh(totC / totP)} din populația țării are în propria localitate un magazin ${cn}. Cel mai puțin: ${low.map((c) => `${c.county} (${fmt.sh(c.cheap_share)})`).join(", ")}.`,
+    foot: `Rețea ieftină = nivel național cel mult ${fmt.d(G.cheap_max, 0)} (mediana raporturilor, pagina Rețele): ${cn} · pondere din populația județului (recensământul 2021) care locuiește într-o localitate cu cel puțin un magazin al acestor rețele · în tabel: ponderea cu orice magazin urmărit și nivelul celei mai ieftine rețele prezente (medie ponderată) · prezența în localitate nu înseamnă că magazinul e aproape; mulți oameni cumpără în orașul vecin.`,
+    draw: (host, w) => { countyMap(host, w, gj, G.geo_names, (nm) => { const c = b4m[nm]; return c && { fill: `color-mix(in srgb, var(--div-lo) ${Math.round(c.cheap_share * 80)}%, var(--div-mid))`, tip: [nm, fmt.sh(c.cheap_share) + " din populație are o rețea ieftină în localitate", fmt.sh(c.store_share) + " are orice magazin urmărit", `n = ${fmt.n(c.stores)} magazine`] }; });
+      host.append(h("div", { class: "legend-row" }, [h("span", { text: "0 %" }), ...[0, 0.25, 0.5, 0.75, 1].map((t) => h("i", { style: `background:color-mix(in srgb, var(--div-lo) ${Math.round(t * 80)}%, var(--div-mid))` })), h("span", { text: "100 % din populație" })])); },
+    tableNode: table(b4, [["Județ", (c) => c.county], ["Cu rețea ieftină", (c) => fmt.sh(c.cheap_share), "n"], ["Cu orice magazin", (c) => fmt.sh(c.store_share), "n"], ["Nivelul celei mai ieftine rețele", (c) => fmt.d(c.level), "n"], ["Populație", (c) => fmt.n(c.pop), "n"], ["Magazine", (c) => fmt.n(c.stores), "n"]], { limit: 15 }) });
+
+  // data quality: truncation and full scans
+  e = sec("Cât de sigure sunt aceste cifre");
+  const tr = Object.entries(G.trunc).flatMap(([n, o]) => Object.entries(o).map(([b, v]) => ({ n, b, ...v }))).filter((r) => r.dense[0] >= 5 && r.sparse[0] >= 5);
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Zone dense: sursa întoarce cel mult 50 de magazine" }),
+    h("p", { class: "take", text: `${fmt.n(G.anchors.dense)} din ${fmt.n(G.anchors.n)} puncte de căutare au peste 50 de magazine pe rază (${fmt.n(G.anchors.dense_stores)} magazine acoperite). Acolo sursa poate omite magazinele cele mai scumpe.` }),
+    h("div", { class: "plot" }, table(tr, [["Rețea", (r) => r.n], ["Grupă", (r) => BL[r.b]], ["Zonă densă", (r) => `${fmt.d(r.dense[1])}<small>n = ${r.dense[0]}</small>`, "n"], ["Restul", (r) => `${fmt.d(r.sparse[1])}<small>n = ${r.sparse[0]}</small>`, "n"]], { limit: 10 })),
+    h("p", { class: "foot", text: "Refacem gruparea magazinelor din colectare (rază 5 km, împărțită până la 1,25 km) pe magazinele active de acum · zonă densă = magazinul este doar în raze cu peste 50 de magazine · dacă zonele dense ar pierde magazinele scumpe, ar ieși mai ieftine decât restul din aceeași grupă." })]));
+  const ta = Object.entries(G.tierA).map(([n, q]) => ({ n, ...q }));
+  const tw = [...ta].sort((a, b) => b.unconfirmed - a.unconfirmed)[0];
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Prețuri citite și prețuri copiate" }),
+    h("p", { class: "take", text: `La ${tw.n}, ${fmt.sh(tw.unconfirmed)} din prețurile actuale din magazine sunt copii pe care nicio citire nu le-a confirmat; le scoatem din comparația magazinelor.` }),
+    h("div", { class: "plot" }, table(ta, [["Rețea", (r) => r.n], ["Citit direct", (r) => fmt.sh(r.api), "n"], ["Copiat, confirmat", (r) => fmt.sh(r.confirmed), "n"], ["Copiat, neconfirmat", (r) => fmt.sh(r.unconfirmed) + `<small>din ${fmt.n(r.pairs)} perechi</small>`, "n"],
+      ["Citiri pe magazin în 30 de zile", (r) => fmt.n(r.reads_med) + `<small>${r.never_read} magazine niciodată</small>`, "n"], ["Magazine comparate", (r) => `${fmt.n(r.stores_idx)}<small>din ${fmt.n(r.stores)}</small>`, "n"],
+      ["5–95 %, prețuri citite", (r) => (r.p5 == null ? "–" : `${fmt.d(r.p5)}–${fmt.d(r.p95)}`), "n"], ["5–95 %, cu copii", (r) => (r.rel_p5 == null ? "–" : `${fmt.d(r.rel_p5)}–${fmt.d(r.rel_p95)}`), "n"]])),
+    h("p", { class: "foot", text: "Colectarea citește 2–3 magazine-santinelă ale acestor rețele și copiază prețurile lor în celelalte magazine; magazinele din zone cu alte rețele sunt totuși citite direct, de câteva ori pe lună. Un preț copiat este «confirmat» dacă o citire directă a magazinului a venit după copie (un preț neschimbat nu scrie un rând nou). Indicele magazinului folosește doar prețurile citite direct sau confirmate, citite în ultimele 30 de zile; «cu copii» = metoda de pe pagina Magazine." })]));
+} catch (e) { fail(e); }
+</script></body></html>

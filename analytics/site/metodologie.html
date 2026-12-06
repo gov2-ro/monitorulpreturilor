@@ -34,12 +34,20 @@ try {
   def("Diferența dintre magazine", "Împărțim prețul unui magazin la prețul median al rețelei, pe aceleași produse, în ultimele 30 de zile. Un magazin are nevoie de cel puțin 30 de produse.", "magazin la 102,0: cu 2 % peste mediana propriei rețele.");
   def("Clasa unei rețele", "Uniformă: peste 80 % din produse diferă cu cel mult 1 % între magazine. Regională: sub 50 % diferă cu cel mult 5 %, sau peste 20 % diferă cu mai mult de 10 %. Mixtă: restul.");
   def("Schimbări și promoții", "Numărăm schimbările de preț ale aceluiași produs, în același magazin, la aceeași stare de promoție. Reducerea la promoție este prețul promoțional împărțit la ultimul preț obișnuit.", "de la 10 lei la 8 lei: reducere de 20 %.");
+  def("Prețuri copiate", "La Penny, Lidl, Kaufland și Supeco, colectarea citește 2–3 magazine-santinelă și copiază prețurile lor în toate celelalte magazine. Recunoaștem copiile după felul în care sunt scrise: un bloc de rânduri al aceleiași rețele care atinge cel puțin 30 % din magazinele ei, unul după altul.", "un bloc de 452 de magazine Penny scrise unul după altul este o copie; un răspuns al sursei atinge cel mult 7 magazine ale aceleiași rețele.");
+  def("Prețuri citite și prețuri confirmate", "Magazinele acestor rețele sunt totuși citite direct de câteva ori pe lună, când sunt lângă magazine ale altor rețele. Un preț neschimbat nu scrie un rând nou. De aceea un preț copiat este «confirmat» dacă o citire directă a aceluiași magazin vine după copie.");
+  def("Indicele magazinului la rețelele cu prețuri copiate", "Folosim doar prețurile obișnuite citite direct sau confirmate, din ultimele 30 de zile. Împărțim prețul magazinului la mediana acelorași prețuri din magazinele rețelei și facem media geometrică pe produse. Magazinul are nevoie de cel puțin 50 de produse.", "un magazin cu 20 de produse din 1.000 cu 10 % mai scumpe și restul egale: indice 100,2.");
+  def("Mărimea localității", "Grupăm magazinele după populația localității (UAT) la recensământul din 2021: sub 5.000, 5.000–20.000, 20.000–100.000, 100.000–300.000 și peste 300.000 de locuitori. Peste 300.000 este doar București.");
+  def("Prețul unui produs într-o rețea", "Mediana prețurilor obișnuite din magazinele rețelei, în fiecare luni. Scoatem o rețea dacă prețul ei este sub 0,5 sau peste 2 ori mediana rețelelor în acea săptămână.");
+  def("Produs activ", "Un produs este activ într-un magazin dacă are un preț început și magazinul este încă citit. Sursa nu marchează dispariția unui produs, deci un produs scos de pe raft rămâne activ.");
   sec("Cum calculăm", dl);
 
   sec("Limite",
     callout("Limită:", "la Penny, Lidl, Kaufland și Supeco, prețurile unor magazine sunt copiate de la magazine-santinelă. Diferențele dintre magazinele acestor rețele sunt subestimate.", "wide"),
     callout("Limită:", `înainte de ${dmy(lowUntil())}, colectarea a acoperit puține produse. Graficele din timp arată acea perioadă hașurat; o linie plată acolo înseamnă date lipsă.`, "wide"),
     callout("Limită:", "o promoție este valabilă cel mult 60 de zile de la început. O promoție reală mai lungă este tăiată după 60 de zile.", "wide"),
+    callout("Limită:", "sursa nu spune când un produs dispare dintr-un magazin. De aceea nu numărăm produsele scoase și nu măsurăm cât timp rămâne un produs într-o rețea.", "wide"),
+    callout("Limită:", "sursa întoarce cel mult 50 de magazine pe răspuns, în ordinea prețului. Unde sunt peste 50 de magazine pe rază, magazinele cele mai scumpe pot lipsi. Pagina Geografie compară aceste zone cu restul.", "wide"),
     callout("Limită:", "coloana de unitate de măsură are erori. Nu o folosim; de aceea nu comparăm prețuri pe kilogram sau pe litru.", "wide"));
 
   const c = q.counters, nn = q.net_day_stats, lowMs = date(lowUntil()).getTime();

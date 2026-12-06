@@ -73,7 +73,7 @@ try {
   e = sec("Produsele cu cele mai mari variații");
   const tv = v.top_volatile;
   tcard(e, "Cele mai volatile produse", `${tv[0].name || "Produs " + tv[0].product_id} are cea mai mare variație (CV ${fmt.sh(tv[0].cv)}).`.replace(/(\d) %/g, "$1 %"),
-    tbl(tv, [["Produs", (x) => esc(x.name || "produs " + x.product_id)], ["CV", (x) => fmt.sh(x.cv, 0), "n"], ["Rețele", (x) => x.n_networks, "n"], ["Evoluție", (x) => sparkline(x.series)]], { limit: 15 }),
+    tbl(tv, [["Produs", (x) => `<a href="produs.html#id=${x.product_id}">${esc(x.name || "produs " + x.product_id)}</a>`], ["CV", (x) => fmt.sh(x.cv, 0), "n"], ["Rețele", (x) => x.n_networks, "n"], ["Evoluție", (x) => sparkline(x.series)]], { limit: 15 }),
     `CV = abaterea standard / media prețului median al rețelei · ${v.top_weeks.length} săptămâni (${v.top_weeks[0].split("-").reverse().slice(0, 2).join(".")}–${v.top_weeks.at(-1).split("-").reverse().join(".")}), minimum 8 săptămâni și 2 rețele · evoluția: media rețelelor, prima săptămână = 100; ultimul punct este marcat.`);
   e = sec("Pe categorii");
   const pc = [...v.per_category];
