@@ -23,15 +23,15 @@ try {
   const inp = h("input", { type: "search", id: "q", placeholder: "de exemplu: cafea, lapte 1,5%, 1013048", autocomplete: "off", "aria-label": "Caută după nume, categorie sau cod" });
   const info = h("p", { class: "foot", "aria-live": "polite" }), res = h("div");
   e.append(h("figure", { class: "cc" }, [h("h3", { text: "Caută după nume, categorie sau cod" }), h("div", { class: "ctl" }, [h("label", { class: "sel search" }, [inp])]), info, res,
-    h("p", { class: "foot", text: "Căutarea merge fără internet, în pagină. Scrie mai multe cuvinte ca să restrângi lista; ordinea cuvintelor nu contează. «De la» = cel mai mic preț obișnuit de rețea în ultima săptămână cu date." })]));
-  const link = (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}</small>`;
+    h("p", { class: "foot", text: "Căutarea merge fără internet, în pagină. Scrie mai multe cuvinte ca să restrângi lista; ordinea cuvintelor nu contează. «De la» = cel mai mic preț obișnuit de rețea în ultima săptămână cu date; dedesubt, prețul pe kg, litru sau bucată, când găsim mărimea în nume (≈ = ambalaje posibil diferite sub același cod)." })]));
+  const link = (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}${r[7] ? " · ambalaje posibil diferite" : ""}</small>`;
   const run = () => {
     const q = norm(inp.value.trim()); history.replaceState(null, "", q ? "#q=" + encodeURIComponent(inp.value.trim()) : location.pathname);
     if (q.length < 2) { info.textContent = "Scrie cel puțin două litere."; res.replaceChildren(); return; }
     const toks = q.split(/\s+/), hit = /^\d+$/.test(q) ? idx.filter((r) => String(r[0]).startsWith(q)).map((r) => [0, r]) : keyed.filter(([k]) => toks.every((t) => k.includes(t)));
     const out = hit.map(([, r]) => r).sort((a, b) => b[3] - a[3] || a[1].localeCompare(b[1], "ro")).slice(0, 50);
     info.textContent = hit.length ? `${fmt.n(hit.length)} ${hit.length === 1 ? "produs găsit" : "produse găsite"}${hit.length > 50 ? "; arătăm primele 50, cele din cele mai multe rețele" : ""}.` : "Niciun produs găsit.";
-    res.replaceChildren(out.length ? table(out, [["Produs", link], ["Rețele", (r) => r[3], "n"], ["De la", (r) => fmt.lei(r[4]), "n"]], { limit: 15 }) : "");
+    res.replaceChildren(out.length ? table(out, [["Produs", link], ["Rețele", (r) => r[3], "n"], ["De la", (r) => fmt.lei(r[4]) + (r[5] != null ? `<small>${r[7] ? "≈ " : ""}${fmt.d(r[5], 2)} lei/${r[6]}</small>` : ""), "n"]], { limit: 15 }) : "");
   };
   let tm; inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 120); });
   const m = /q=([^&]*)/.exec(location.hash); if (m) { inp.value = decodeURIComponent(m[1]); run(); }

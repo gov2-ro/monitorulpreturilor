@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc } from "./app.js";
+import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const id = /id=(\d+)/.exec(location.hash)?.[1];
@@ -24,6 +24,8 @@ try {
   main.append(opener(now.length > 1 ? `${esc(P.name)}: cel mai ieftin la ${lo.n}, <mark>${fmt.lei(lo.x[0])}</mark>; cel mai scump la ${hi.n}, ${fmt.lei(hi.x[0])}.`
     : now.length ? `${esc(P.name)} costă <mark>${fmt.lei(lo.x[0])}</mark> la ${lo.n}.` : `${esc(P.name)}: nu avem un preț obișnuit recent.`,
     `${esc(P.cat)} · cod ${P.id} · prețul obișnuit (fără promoții) este mediana magazinelor rețelei, în săptămâna ${dmy(wk)}. Prețurile vin din ${nets.length} ${nets.length === 1 ? "rețea" : "rețele"}. <a href="produse.html">Alt produs</a>`));
+  const U = P.u ? { q: P.u[0], b: P.u[1], n: P.u[2], c: P.u[3] } : null;
+  if (P.amb) main.append(callout("Atenție:", "sub acest cod pot fi ambalaje diferite. Prețurile obișnuite din rețele diferă cu peste 80 % în cel puțin patru săptămâni. Prețul pe " + (U ? U.b : "kg") + " și diferențele dintre rețele nu sunt sigure."));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const isCopied = (n) => COPIED.includes(n);
 
@@ -38,6 +40,15 @@ try {
     foot: `Punctul plin: mediana prețurilor obișnuite din magazinele rețelei; cercul: mediana prețurilor la promoție acum (unde există) · n = magazine cu preț activ · săptămâna ${dmy(wk)} · * prețuri parțial copiate.`,
     draw: (host, w) => dotPlot(host, w, { rows, domain: dom, showN: true, fmtV: (v) => fmt.d(v, 2), tickFmt: (v) => fmt.d(v, step < 1 ? 1 : 0), label: "Prețul pe rețea" }),
     tableNode: table(nets.map((n) => ({ n, ...(P.live[n] || {}), _hatch: isCopied(n) })), [["Rețea", (r) => r.n], ["Mediană", (r) => fmt.lei(r.med), "n"], ["Minim", (r) => fmt.lei(r.min), "n"], ["Maxim", (r) => fmt.lei(r.max), "n"], ["Magazine", (r) => fmt.n(r.n ?? 0), "n"], ["Promoție (mediană)", (r) => fmt.lei(r.pmed), "n"], ["Magazine cu promoție", (r) => fmt.n(r.pn ?? 0), "n"]]) });
+
+  // unit price (phase 1): only when the pack size is read from the name with high or medium confidence
+  if (U && rows.length) {
+    const ur = now.map((q) => ({ n: q.n, p: q.x[0], u: q.x[0] / U.q })).sort((a, b) => a.u - b.u), uc = ur[0], ud = ur.at(-1);
+    chartCard(e, { title: `Prețul pe ${U.b === "buc" ? "bucată" : U.b}`, take: ur.length > 1 ? `Cel mai mic preț: ${fmtUP(uc.p, U.q, U.b)} la ${uc.n}. Cel mai mare: ${fmtUP(ud.p, U.q, U.b)} la ${ud.n}.` : `${fmtUP(uc.p, U.q, U.b)} la ${uc.n}.`,
+      foot: `Ambalaj citit din numele produsului: ${packText(U.q, U.b, U.n)}${U.c === "medium" ? " (încredere medie)" : ""} · prețul pe ${U.b} = prețul obișnuit / mărimea ambalajului · aceeași ordine ca la prețul pe pachet, pentru că este același cod${P.amb ? " · atenție: ambalaje posibil diferite" : ""}.`,
+      draw: (host, w) => barRows(host, w, { rows: ur.map((q) => ({ name: q.n, v: q.u, tip: [q.n, fmtUP(q.p, U.q, U.b), "preț pe pachet: " + fmt.lei(q.p)] })), max: ud.u * 1.1, fmtV: (v) => fmt.d(v, 2), tickFmt: (v) => fmt.d(v, 0), label: "Preț pe unitate" }),
+      tableNode: table(ur, [["Rețea", (q) => q.n], ["Preț pe pachet", (q) => fmt.lei(q.p), "n"], [`Lei / ${U.b}`, (q) => fmt.d(q.u, 2), "n"]]) });
+  } else if (!U) e.append(h("p", { class: "foot", text: "Nu am găsit mărimea ambalajului în nume, deci nu calculăm prețul pe kg sau litru." }));
 
   // A1b: week by week
   e = sec("Cum s-a schimbat prețul");

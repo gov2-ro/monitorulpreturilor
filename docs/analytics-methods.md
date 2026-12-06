@@ -69,3 +69,14 @@ Order: `build_panel.py` → `build_json.py` → `build_geo.py --db SRC --scan --
 - Breadth (non-Tier-A only): active stores / stores with an API row in the last 30 days. Tier-A breadth is a copy artefact (the sentinel's list is copied to every store).
 - New listings: first API row of a product in a network, per month. Delistings and product life are not measurable.
 - Classes: "peste tot" = ≥ 5 networks and median non-Tier-A breadth ≥ 50 %; "multe rețele, puține magazine" = ≥ 5 networks, below 50 %; "2–4 rețele"; "o singură rețea".
+
+## Level 3: unit price, "Merită acum?", promotions, explorer, popular products, OFF
+Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--attr`; tables in `data/analytics.db`), `analytics/build_json_l3.py` (edits `p/*.json`, search shards; writes the level-3 files). Brief: `docs/briefs/2026-12-06-analytics-level3.md`. Order: level 2 builders, then `build_l3.py --scan --posts --attr`, then `build_json_l3.py`.
+
+### Pack size and unit price (`products_attr`)
+- Parser `parse_pack(name)`: `number + g|kg|ml|cl|dl|l|buc` (also "400gbest" and "5%0.33l"); multipack `6x0.33l` and `500ml x 6` (qty = total, `n_pack` = count); `1000g+200g` is summed (`size_plus`); a name with several different sizes keeps the last one (`size_multi`, medium); "Vrac" or a name ending in "Kg" is 1 kg (`loose_name`, medium); a count ("10 Buc") is `count` (medium). Sizes above 25 kg or 25 l are ignored (calibers, codes).
+- Fallback `unit_kg`: no size in the name and the modal network `unit` is kg: qty = 1 kg, confidence low (about half are wrong). Low confidence is never shown.
+- Confidence: high = a size rule and `unit` does not contradict it (kg against l lowers it to medium); medium = count, loose, size_multi or a unit conflict; low = unit_kg, or an implausible unit price. A unit price is implausible if it is more than 8x above or below the median of its category (>= 20 products with the same base unit).
+- `pack_ambiguous`: at least 4 weeks in which the regular network medians of a product (>= 2 networks) differ by more than 1.8x. The page shows a warning; promotions skip these products.
+- Brand: one vote per network (junk values removed); display = most frequent spelling. If the API has none, the first one or two words of the name when they are a known brand (>= 15 products); `brand_src` says which. Auchan and Penny send no brand.
+- Private label: hand-reviewed brand patterns per owner group (Carrefour and Cora share labels), plus the words "auchan", "pouce" and "penny" in the name. Brands sold in only one network are not enough: small suppliers are exclusive too.

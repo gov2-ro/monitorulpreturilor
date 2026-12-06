@@ -413,3 +413,13 @@ export function levelRows(ret) {
 export const levelDomain = (rows) => [Math.min(88, Math.floor(Math.min(...rows.map((r) => Math.min(r.v, r.v2))) - 1)), Math.max(108, Math.ceil(Math.max(...rows.map((r) => Math.max(r.v, r.v2))) + 1))];
 // average months between price changes, all networks (changes per product-store per 30 days)
 export const changeMonths = (v) => { const t = v.per_network.reduce((a, x) => [a[0] + x.n_changes, a[1] + x.pair_days], [0, 0]); return t[1] / t[0] / 30; };
+
+// ---------- level 3: pack size and unit price ----------
+// pack text from [qty in kg|l|buc, base, n_pack]: 0.25 kg -> "250 g"; 1.98 l x6 -> "6 × 0,33 l"
+export function packText(qty, base, n = 1) {
+  const one = qty / (n || 1);
+  const t = (q) => base === "kg" ? (q < 1 ? fmt.d(q * 1000, 0) + NB + "g" : fmt.d(q, q % 1 ? 2 : 0) + NB + "kg") : base === "l" ? (q < 1 ? fmt.d(q * 1000, 0) + NB + "ml" : fmt.d(q, q % 1 ? 2 : 0) + NB + "l") : fmt.d(q, 0) + NB + "buc";
+  return n > 1 ? `${n} × ${t(one)}` : t(qty);
+}
+export const unitPrice = (price, qty, base) => (price == null || !qty ? null : price / qty);
+export const fmtUP = (price, qty, base, d = 2) => (price == null || !qty ? "–" : fmt.d(price / qty, d) + NB + "lei/" + base);
