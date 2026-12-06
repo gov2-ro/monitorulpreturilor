@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -50,6 +50,6 @@ try {
     h("div", { class: "ctl" }, [cLab]), h("div", { class: "plot" }, body),
     h("p", { class: "foot", text: `n = produse cu preț obișnuit în cel puțin 3 rețele (în paranteză, pe categorie) · media ultimelor 4 săptămâni a medianei pe rețea · diferența = cel mai scump minus cel mai ieftin · regula B scoate prețurile de rețea sub 0,5 sau peste 2 ori mediana · până la ${dmy(P.asof)}. Comparăm același cod de produs, nu gramaje; o diferență de peste 100 % poate fi o eroare a sursei (alt ambalaj sub același cod).` })]));
   draw();
-  main.append(callout("Atenție la citire:", `la ${P.tier_a.join(", ")}, prețurile multor magazine sunt copiate de la câteva magazine-santinelă. Prețul de rețea este corect; diferențele dintre magazine sunt subestimate.`));
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

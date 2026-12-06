@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, applySel, lin, niceTicks, netColor, NETS, dom100, lowUntil, period, rng, idxInfo, showTip, hideTip } from "./app.js";
+import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, applySel, lin, niceTicks, netColor, NETS, dom100, lowUntil, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
@@ -110,5 +110,6 @@ try {
       ` · cel mai ieftin preț mediu de rețea pe articol, doar săptămâni cu toate articolele; salturi de peste 15 % între săptămâni: ${jumps}.`); };
   bSel.onchange = () => { bNote(); bc.redraw(); }; bNote();
   applySel();
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

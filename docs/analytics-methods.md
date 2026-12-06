@@ -80,3 +80,13 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - `pack_ambiguous`: at least 4 weeks in which the regular network medians of a product (>= 2 networks) differ by more than 1.8x. The page shows a warning; promotions skip these products.
 - Brand: one vote per network (junk values removed); display = most frequent spelling. If the API has none, the first one or two words of the name when they are a known brand (>= 15 products); `brand_src` says which. Auchan and Penny send no brand.
 - Private label: hand-reviewed brand patterns per owner group (Carrefour and Cora share labels), plus the words "auchan", "pouce" and "penny" in the name. Brands sold in only one network are not enough: small suppliers are exclusive too.
+
+### "Merită acum?" (`produs.html`, `v` in `p/<id>.json`)
+- Per network: now = weekly median of all live prices (promo included) in the last week with data (or the one before). History = the 13 weeks before it. No verdict with fewer than 7 weeks of history.
+- "preț bun" if now <= 0.95 x median of the history; "mai scump decât de obicei" if now >= 1.05 x median; otherwise "preț obișnuit". The 30-day minimum (last 4 weeks) and the cheapest regular price in another network are shown beside the verdict; they do not change the level.
+- Weekly grain: the 30-day minimum has 4 values. The first weeks (before 2026-09-28) have few stores; they are in the history.
+
+### Real promotions (`promotii*.json`)
+- Source: `postings` (all products, not only the panel). `build_l3.py --posts`: a store-product is a candidate if its live posting is a promo that started in the last 60 days, or a regular price at least 10 % below its previous regular price that started in the last 30 days. The network price = median of the candidate stores; the baseline = median of 5 weekly samples (7, 14, 21, 28, 35 days back) of the network median regular price.
+- Kept if: price <= 0.9 x baseline; at least one regular posting older than 49 days; live in the last 4 days (seen in the last 7); not `pack_ambiguous`. A drop deeper than 60 % goes to the "de verificat" list. Badges: promo flag or not (Mega has none), cheapest regular live median in any other network (price <= it), Tier-A copied.
+- Limit: top 1,200 per network by saving in lei are shown; counts are in `promotii.json`.

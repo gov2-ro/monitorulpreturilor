@@ -116,6 +116,8 @@ def run_scan(src_path, db, limit=None):
 # ------------------------------------------------------------------ postings pass: what is on the shelf now, promotions
 LIVE_DAYS = 4        # a store-product is live if its last posting reaches the last 4 days (as in build_json_l2)
 SAMPLES = [7, 14, 21, 28, 35]   # sample days before the last day: the 30-day regular baseline
+PROMO_MAX_DAYS = 60  # a promo posting older than this is not a current promotion
+DROP_MAX_DAYS = 30   # an unflagged drop counts for 30 days after it started
 DROP_MIN = 0.10      # a drop counts from 10 % below the baseline
 
 
@@ -169,8 +171,9 @@ def run_posts(db, limit=None):
             for pl in pls:
                 sd, ed, pr, pm = pl[-1]
                 if pm:
-                    cs.append((pr, 1))
-                elif len(pl) > 1:
+                    if last - sd <= PROMO_MAX_DAYS:      # an older promo flag is a zombie (same rule as build_panel)
+                        cs.append((pr, 1))
+                elif len(pl) > 1 and last - sd <= DROP_MAX_DAYS:
                     pv = next((q[2] for q in reversed(pl[:-1]) if not q[3]), None)
                     if pv and pr <= (1 - DROP_MIN) * pv:
                         cs.append((pr, 0))

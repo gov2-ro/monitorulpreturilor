@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, rng } from "./app.js";
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, rng, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -82,5 +82,6 @@ try {
   grid.append(h("figure", { class: "cc" }, [h("h3", { text: "Ziua de început, pe rețea" }), h("p", { class: "take", text: "Pentru fiecare rețea, câte prețuri au folosit data prețului și câte data preluării." }), h("div", { class: "plot" }, tn),
     h("p", { class: "foot", text: `Regula: data prețului, dacă diferă cu cel mult 3 zile de data preluării; altfel data preluării. Schimbări pierdute (prețul curent diferă de istoric): ${fmt.n(lost)} (${fmt.sh(lost / cur, 2)} din ${fmt.n(cur)} rânduri curente); alte nepotriviri: ${fmt.n(c.cur_mismatch_other)}. Rândurile fără rețea identificată nu sunt afișate.` })]));
   e.append(h("p", { class: "foot", style: "color:var(--ink-2);font-size:13px", html: "Descrierea completă a metodei: <code>docs/analytics-methods.md</code>." }));
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

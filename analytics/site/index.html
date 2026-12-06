@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, lowUntil, period, rng, idxInfo, levelRows, levelDomain, changeMonths } from "./app.js";
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, lowUntil, period, rng, idxInfo, levelRows, levelDomain, changeMonths, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -44,5 +44,6 @@ try {
     ["disponibilitate.html", "Disponibilitate", `${fmt.sh((av.classes.total["o singură rețea"] || 0) / Object.values(av.classes.total).reduce((a, b) => a + b, 0))} dintre produse apar într-o singură rețea.`],
     ["metodologie.html", "Metodă și date", "Cum calculăm numerele și ce limite au datele."],
   ].map(([hr, t, d]) => h("li", {}, [h("a", { href: hr, text: t }), h("span", { text: d })]))));
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

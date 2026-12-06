@@ -174,3 +174,18 @@ td a{text-decoration-color:var(--axis)}
 .map path{stroke:var(--surface);stroke-width:1}
 .legend-row{display:flex;flex-wrap:wrap;gap:8px 16px;font:500 13px var(--f-data);color:var(--ink-2);margin-top:8px;align-items:center}
 .legend-row i{display:inline-block;width:28px;height:10px;vertical-align:middle;margin-right:6px}
+
+/* level 3 */
+.databox dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:16px;font-size:14px}
+.databox dt{font-weight:600;color:var(--ink-2)}
+.databox dd{margin:0;max-width:68ch}
+.databox ul{margin:0;padding-left:18px}
+@media (max-width:639px){.databox dl{grid-template-columns:1fr}.databox dd{margin-bottom:8px}}
+.badge{display:inline-block;font:600 12px/1.4 var(--f-data);border:1px solid var(--ink);border-radius:3px;padding:0 6px;margin:2px 4px 2px 0;white-space:nowrap}
+.badge.dim{border-color:var(--axis);color:var(--ink-2)}
+.verdict{display:inline-block;font:600 14px/1.4 var(--f-data);padding:2px 8px;border-radius:3px}
+.verdict.bun{background:var(--tag);color:#14202b}
+.verdict.scump{border:2px solid var(--up);color:var(--up)}
+.verdict.obisnuit{border:1px solid var(--axis);color:var(--ink-2)}
+.fl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.fl label{font-size:14px;display:inline-flex;gap:8px;align-items:center}

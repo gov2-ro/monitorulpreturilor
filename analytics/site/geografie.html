@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc } from "./app.js";
+import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
@@ -153,5 +153,6 @@ try {
       ["Citiri pe magazin în 30 de zile", (r) => fmt.n(r.reads_med) + `<small>${r.never_read} magazine niciodată</small>`, "n"], ["Magazine comparate", (r) => `${fmt.n(r.stores_idx)}<small>din ${fmt.n(r.stores)}</small>`, "n"],
       ["5–95 %, prețuri citite", (r) => (r.p5 == null ? "–" : `${fmt.d(r.p5)}–${fmt.d(r.p95)}`), "n"], ["5–95 %, cu copii", (r) => (r.rel_p5 == null ? "–" : `${fmt.d(r.rel_p5)}–${fmt.d(r.rel_p95)}`), "n"]])),
     h("p", { class: "foot", text: "Colectarea citește 2–3 magazine-santinelă ale acestor rețele și copiază prețurile lor în celelalte magazine; magazinele din zone cu alte rețele sunt totuși citite direct, de câteva ori pe lună. Un preț copiat este «confirmat» dacă o citire directă a magazinului a venit după copie (un preț neschimbat nu scrie un rând nou). Indicele magazinului folosește doar prețurile citite direct sau confirmate, citite în ultimele 30 de zile; «cu copii» = metoda de pe pagina Magazine." })]));
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

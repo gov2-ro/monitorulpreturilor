@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeMonths, esc } from "./app.js";
+import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeMonths, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -81,5 +81,6 @@ try {
     tbl(pc, [["Categorie", (x) => esc(x.categ)], ["Schimbări în 30 de zile", (x) => fmt.d(x.changes_per_30d, 2), "n"], ["Pondere promoție", (x) => fmt.sh(x.promo_share, 1), "n"], ["Zile produs-magazin", (x) => fmt.n(x.pair_days), "n"]], { limit: 10 }),
     `n = zile produs-magazin, toate rețelele · ${pc.length} categorii.`);
   applySel();
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

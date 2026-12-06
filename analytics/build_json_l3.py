@@ -126,6 +126,62 @@ def rewrite_search(outdir, attr):
     write(outdir, "produse.json", P)
     log.info("search: %d rows in %d shards (max %.0f KB)", len(out), len(parts), mx / 1024)
 
+# ------------------------------------------------------------------ phase 2: meta, promotions
+def step_meta(db, outdir, attr):
+    pj = os.path.join(outdir, "meta.json")
+    m = json.load(open(pj, encoding="utf-8"))
+    cons = [r[0] for r in db.execute("SELECT DISTINCT network_id FROM stores_dim") if r[0] and not nets.is_b2b(r[0])]
+    m["n_stores"] = db.execute("SELECT COUNT(*) FROM stores_dim WHERE is_active=1 AND network_id NOT IN ('SELGROS')").fetchone()[0]
+    m["n_networks"] = len(cons)
+    m["n_products"] = db.execute("SELECT COUNT(DISTINCT product_id) FROM prod_now").fetchone()[0]
+    m["n_panel"] = db.execute("SELECT COUNT(DISTINCT product_id) FROM net_day").fetchone()[0]
+    write(outdir, "meta.json", m)
+    log.info("meta: %s", {k: m[k] for k in ("n_stores", "n_networks", "n_products", "n_panel")})
+
+
+def step_promo(db, outdir, attr):
+    last = int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0])
+    names = {r[0]: (r[1], r[2]) for r in db.execute("SELECT product_id, name, categ_id FROM products_dim")}
+    reg = defaultdict(dict)   # pid -> {net: regular live median}
+    for pid, net, preg in db.execute("SELECT product_id, network_id, p_reg FROM prod_now WHERE p_reg IS NOT NULL"):
+        reg[pid][net] = preg
+    by_net = defaultdict(list)
+    verify = []
+    cnt = Counter()
+    for pid, net, price, base, n, flagged, hist_ok in db.execute("SELECT product_id, network_id, price, base, n_stores, flagged, hist_ok FROM promo_cand"):
+        if nets.is_b2b(net):
+            continue
+        cnt["cand"] += 1
+        a = attr.get(pid, {})
+        if price > (1 - 0.10) * base:
+            continue
+        cnt["drop10"] += 1
+        if not hist_ok:
+            cnt["short_history"] += 1
+            continue
+        if a.get("pack_ambiguous"):
+            cnt["ambiguous"] += 1
+            continue
+        others = [v for n2, v in reg[pid].items() if n2 != net]
+        cheapest = None if not others else int(price <= min(others))
+        u = unit_of(a)
+        depth = 1 - price / base
+        nm, cid = names.get(pid, (None, None))
+        row = [pid, nm, clabel(cid), nname(net), r2(price), r2(base), r2(base - price), round(100 * depth, 1), n, flagged, cheapest,
+               int(net in TIER_A), r2(price / u[0]) if u else None, u[1] if u else None]
+        (verify if depth > VERIFY else by_net[nname(net)]).append(row)
+        cnt["verify" if depth > VERIFY else "main"] += 1
+    shown = {}
+    for net, rows in by_net.items():
+        rows.sort(key=lambda r: -r[6])
+        shown[net] = [len(rows), min(len(rows), TOP_PROMO)]
+        write(outdir, "promotii-" + net.lower() + ".json", rows[:TOP_PROMO])
+    verify.sort(key=lambda r: -r[6])
+    write(outdir, "promotii-verificat.json", verify[:600])
+    write(outdir, "promotii.json", {"asof": day_str(last), "networks": shown, "n_verify": len(verify), "counts": dict(cnt),
+                                    "top_per_network": TOP_PROMO})
+    log.info("promotions: %s; per network %s", dict(cnt), shown)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -151,7 +207,7 @@ def main():
     log.info("done in %.0fs", time.time() - t)
 
 
-STEPS = {}
+STEPS = {"meta": step_meta, "promo": step_promo}
 
 if __name__ == "__main__":
     main()

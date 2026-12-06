@@ -110,12 +110,12 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
+const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["promotii.html", "Promoții reale"], ["explorator.html", "Explorator"], ["populare.html", "Produse populare"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
 export const META = {};
 export async function boot() {
   try { Object.assign(META, await get("meta")); } catch (e) { console.error(e); }
   readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
-  const here = { "produs.html": "produse.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
+  const here = { "produs.html": "produse.html", "brand.html": "explorator.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
   const top = document.querySelector("header.top");
   top.append(h("div", { class: "wrap" }, [
     h("div", { class: "l1" }, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
@@ -423,3 +423,29 @@ export function packText(qty, base, n = 1) {
 }
 export const unitPrice = (price, qty, base) => (price == null || !qty ? null : price / qty);
 export const fmtUP = (price, qty, base, d = 2) => (price == null || !qty ? "–" : fmt.d(price / qty, d) + NB + "lei/" + base);
+
+// ---------- level 3: "Datele acestei pagini" box (one component, text per page) ----------
+const TA = "Prețurile din Penny, Lidl, Kaufland și Supeco sunt parțial copiate între magazine.";
+const BOX = {
+  "index.html": ["Indicele prețurilor obișnuite și nivelul fiecărei rețele.", "Același produs în aceeași rețea, săptămână cu săptămână; fără promoții.", [TA]],
+  "cost.html": ["Evoluția prețurilor obișnuite, coșurile și inflația oficială.", "Indice înlănțuit al mediei geometrice a modificărilor de preț; coșurile iau cel mai mic preț de rețea.", [TA, "Inflația oficială se compară doar ca ritm lunar."]],
+  "retele.html": ["Nivelul de preț al fiecărei rețele față de mediană.", "Raportul dintre prețul unei rețele și mediana rețelelor, pe produse comune.", [TA, "Compară doar produsele din cel puțin două rețele."]],
+  "magazine.html": ["Diferențele de preț dintre magazinele aceleiași rețele.", "Prețul magazinului față de mediana rețelei, pe ultimele 30 de zile.", [TA, "Mega nu marchează promoțiile."]],
+  "variabilitate.html": ["Cât de des și cât de mult se schimbă prețurile.", "Schimbări de preț la același produs și magazin, la 30 de zile.", [TA, "Mega nu marchează promoțiile.", "Promoțiile vechi de peste 60 de zile nu se numără."]],
+  "produse.html": ["Căutare de produse și cele mai mari diferențe între rețele.", "Același cod de produs; prețul obișnuit este mediana magazinelor rețelei.", [TA, "Un cod poate avea ambalaje diferite; prețul pe kg apare doar când găsim mărimea în nume."]],
+  "produs.html": ["Prețul unui produs în fiecare rețea, pe săptămână, și verdictul «Merită acum?».", "Mediana prețurilor obișnuite din magazinele rețelei; verdictul compară prețul actual cu istoricul rețelei.", [TA, "Mega nu marchează promoțiile.", "Un cod poate avea ambalaje diferite; vezi avertismentul."]],
+  "geografie.html": ["Prețuri pe județe și după mărimea localității.", "Indicele magazinului față de mediana rețelei, grupat pe județ și treaptă de populație.", [TA, "Unele județe au puține magazine."]],
+  "disponibilitate.html": ["Câte produse are fiecare rețea și cât de răspândite sunt.", "«Activ» înseamnă un preț valabil în ultimele patru zile; sursa nu arată retragerea unui produs.", [TA, "Lățimea nu se măsoară pentru rețelele cu prețuri copiate."]],
+  "promotii.html": ["Promoții reale: prețuri cu cel puțin 10 % sub prețul obișnuit al rețelei.", "Prețul actual față de mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea.", ["Mega nu marchează promoțiile; arătăm doar scăderile de preț.", TA, "Scăderile de peste 60 % sunt separate, pentru verificare.", "Arătăm cel mult 1.200 de promoții pe rețea, cele mai mari în lei."]],
+  "explorator.html": ["Produsele după categorie, marcă, ambalaj și preț pe unitate.", "Filtre în pagină; prețul pe unitate vine din mărimea citită din nume.", ["Marca lipsește la Auchan și Penny.", "Prețul pe unitate apare doar cu încredere mare sau medie.", "Un cod poate avea ambalaje diferite."]],
+  "populare.html": ["Produse și categorii cu cea mai mare răspândire și comparația pe prețul pe unitate.", "Popularitate = numărul de rețele și de magazine care vând produsul; nu avem date de vânzări.", ["Compară categorii, nu același produs: gama diferă de la o rețea la alta.", TA]],
+  "metodologie.html": ["Metodele și calitatea datelor.", "Vezi secțiunile de mai sus.", [TA]],
+};
+export function dataBox(extra = {}) {
+  const f = location.pathname.split("/").pop() || "index.html", b = BOX[f] || ["", "", []], x = { ...extra };
+  const rows = [["Rezultat", x.rez || b[0]], ["Data", META.last_day ? "ultima observație: " + dmy(META.last_day) : "–"],
+    ["Acoperire", x.acop || (META.n_stores ? `${fmt.n(META.n_stores)} magazine, ${META.n_networks} rețele, ${fmt.n(META.n_products)} produse (${fmt.n(META.n_panel)} în cel puțin două rețele)` : "–")],
+    ["Cum comparăm", x.cum || b[1]], ["Limite", [...(x.limite || []), ...b[2]]]];
+  return h("section", { class: "databox" }, [h("h2", { text: "Datele acestei pagini" }), h("dl", {}, rows.flatMap(([k, v]) => [h("dt", { text: k }),
+    h("dd", {}, Array.isArray(v) ? h("ul", {}, v.map((t) => h("li", { text: t }))) : v)]))]);
+}

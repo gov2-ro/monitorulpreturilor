@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, mix, heat } from "./app.js";
+import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, mix, heat, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
@@ -90,5 +90,6 @@ try {
     tableNode: table(order.flatMap((a) => order.filter((b) => b !== a && P(a, b)).map((b) => ({ a, b, v: P(a, b)[2], g: P(a, b)[0], n: P(a, b)[1] }))), [["Rețea", (q) => q.a], ["Comparată cu", (q) => q.b], ["Diferență (mediană)", (q) => fmt.sg(q.v), "n"], ["Media geometrică", (q) => fmt.sg(q.g), "n"], ["Produse comune", (q) => fmt.n(q.n), "n"]], { limit: 15 }) });
   pSel.onchange = pm.redraw;
   applySel();
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
@@ -84,5 +84,6 @@ try {
     draw: (host, w) => stackRows(host, w, { label: "Clase de răspândire pe categorii", rowH: 30, labelW: w < 640 ? 110 : 230, rightW: w < 640 ? 44 : 70, legend: K.map((l, k) => ({ fill: kr[k][0], label: l })),
       rows: rowsC.map((c) => ({ name: w < 640 ? (c.cat.length > 15 ? c.cat.slice(0, 14) + "…" : c.cat) : (c.cat.length > 32 ? c.cat.slice(0, 31) + "…" : c.cat), right: fmt.n(c.n), segs: K.map((l, k) => ({ v: (c.k[l] || 0) / c.n, fill: kr[k][0], tx: kr[k][1], tip: [c.cat, `${l}: ${fmt.sh((c.k[l] || 0) / c.n, 1)}`, "n = " + fmt.n(c.n) + " produse"] })) })) }),
     tableNode: table(rowsC, [["Categorie", (c) => c.cat], ...K.map((l) => [l, (c) => fmt.sh((c.k[l] || 0) / c.n, 1) + `<small>${fmt.n(c.k[l] || 0)}</small>`, "n"]), ["Produse", (c) => fmt.n(c.n), "n"]]) });
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

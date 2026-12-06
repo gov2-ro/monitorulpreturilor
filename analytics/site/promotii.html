@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Promoții reale · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const P = await get("promotii");
+  const names = Object.keys(P.networks).sort();
+  const files = await Promise.all(names.map((n) => get("promotii-" + n.toLowerCase())));
+  const all = files.flat(), ver = await get("promotii-verificat");
+  const total = Object.values(P.networks).reduce((a, x) => a + x[0], 0);
+  main.append(opener(`<mark>${fmt.n(total)}</mark> de produse costă acum cu cel puțin 10 % mai puțin decât de obicei.`,
+    `Comparăm prețul de acum cu mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea. Scoatem produsele cu ambalaje diferite sub același cod și pe cele cu istoric scurt. Date până la ${dmy(P.asof)}.`));
+  const sec = section("Lista promoțiilor"); main.append(sec);
+  const cats = [...new Set(all.map((r) => r[2]))].sort((a, b) => a.localeCompare(b, "ro"));
+  const [nLab, nSel] = select("net", [["", "Toate rețelele"], ...names.map((n) => [n, `${n} (${fmt.n(P.networks[n][0])})`])], "Rețea: ");
+  const [cLab, cSel] = select("cat", [["", "Toate categoriile"], ...cats.map((c) => [c, c])], "Categorie: ");
+  const [sLab, sSel] = select("sort", [["6", "Economie în lei"], ["7", "Reducere în %"]], "Ordine: ");
+  const only = h("input", { type: "checkbox", id: "chp" }), oLab = h("label", {}, [only, "doar cele mai ieftine dintre rețele"]);
+  const body = h("div"), take = h("p", { class: "take" });
+  const badges = (r) => [r[9] ? "" : `<span class="badge dim">fără marcaj de promoție</span>`, r[10] === 1 ? `<span class="badge">cel mai mic preț dintre rețele</span>` : "", r[11] ? `<span class="badge dim">preț parțial copiat</span>` : ""].join("");
+  const cols = [["Produs", (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}</small>${badges(r)}`], ["Rețea", (r) => r[3]],
+    ["Preț acum", (r) => fmt.lei(r[4]) + (r[12] != null ? `<small>${fmt.d(r[12], 2)} lei/${r[13]}</small>` : ""), "n"], ["Preț obișnuit", (r) => fmt.lei(r[5]), "n"],
+    ["Economie", (r) => fmt.lei(r[6]) + `<small>−${fmt.d(r[7], 0)} %</small>`, "n"], ["Magazine", (r) => fmt.n(r[8]), "n"]];
+  const draw = () => {
+    const k = +sSel.value, rows = all.filter((r) => (!nSel.value || r[3] === nSel.value) && (!cSel.value || r[2] === cSel.value) && (!only.checked || r[10] === 1)).sort((a, b) => b[k] - a[k]);
+    take.textContent = `${fmt.n(rows.length)} ${rows.length === 1 ? "promoție" : "promoții"} în lista afișată.`;
+    body.replaceChildren(rows.length ? table(rows, cols, { limit: 25 }) : h("p", { class: "foot", text: "Nicio promoție pentru filtrele alese." }));
+  };
+  for (const x of [nSel, cSel, sSel, only]) x.onchange = draw;
+  sec.append(h("figure", { class: "cc" }, [h("h3", { text: "Cele mai mari economii" }), take, h("div", { class: "ctl fl" }, [nLab, cLab, sLab, oLab]), h("div", { class: "plot" }, body),
+    h("p", { class: "foot", text: `Condiții: prețul este cu cel puțin 10 % sub mediana prețurilor obișnuite din ultimele 30 de zile din aceeași rețea; produsul are cel puțin 7 săptămâni de istoric obișnuit; a fost văzut în ultimele 7 zile; nu are ambalaje diferite sub același cod · «cel mai mic preț dintre rețele» nu este un filtru: arată că prețul este sub prețul obișnuit din orice altă rețea · «fără marcaj» = scădere de preț fără marcaj de promoție (Mega nu marchează promoțiile) · economie = preț obișnuit − preț acum · n = magazine cu acest preț · arătăm cel mult ${fmt.n(P.top_per_network)} promoții pe rețea, cele mai mari în lei · doar produsele cu preț activ.` })]));
+  draw();
+  const v = section("De verificat: scăderi de peste 60 %"); main.append(v);
+  v.append(h("figure", { class: "cc" }, [h("h3", { text: `${fmt.n(P.n_verify)} scăderi foarte mari` }),
+    h("p", { class: "take", text: "O scădere de peste 60 % este rar o promoție. Poate fi o eroare a sursei, un preț pe altă unitate sau o ofertă cu card." }),
+    h("div", { class: "plot" }, table(ver, cols, { limit: 15 })),
+    h("p", { class: "foot", text: "Aceleași condiții ca în lista de mai sus. Nu le numărăm ca promoții reale. Arătăm primele 600, după economia în lei." })]));
+  main.append(dataBox());
+} catch (e) { fail(e); }
+</script></body></html>

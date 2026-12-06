@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP } from "./app.js";
+import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const id = /id=(\d+)/.exec(location.hash)?.[1];
@@ -29,8 +29,19 @@ try {
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const isCopied = (n) => COPIED.includes(n);
 
+  // "Merită acum?": rule in docs/analytics-methods.md (now vs 90-day median of the same network; 30-day minimum; cheapest other network)
+  let e = sec("Merită acum?");
+  const VL = { bun: "preț bun", obisnuit: "preț obișnuit", scump: "mai scump decât de obicei" };
+  const vr = nets.map((n) => ({ n, v: P.v[n] })), withV = vr.filter((q) => q.v);
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Verdict pe rețea" }),
+    h("p", { class: "take", text: withV.length ? `${withV.filter((q) => q.v[0] === "bun").length} din ${withV.length} rețele au acum un preț bun, față de istoricul propriu.` : "Nu avem destule săptămâni de istoric pentru un verdict (minimum 7)." }),
+    h("div", { class: "plot" }, table(vr, [["Rețea", (q) => q.n], ["Verdict", (q) => q.v ? `<span class="verdict ${q.v[0]}">${VL[q.v[0]]}</span>` : "date insuficiente"], ["Preț acum", (q) => q.v ? fmt.lei(q.v[1]) : "–", "n"],
+      ["Mediana pe 90 de zile", (q) => q.v ? fmt.lei(q.v[3]) + `<small>${fmt.sg(100 * (q.v[1] / q.v[3] - 1), 0)}</small>` : "–", "n"], ["Minim pe 30 de zile", (q) => q.v && q.v[2] != null ? fmt.lei(q.v[2]) : "–", "n"],
+      ["Cel mai ieftin în altă rețea", (q) => q.v && q.v[5] != null ? fmt.lei(q.v[5]) + `<small>${q.v[6]}${q.v[1] <= q.v[5] ? " · aici e mai ieftin" : ""}</small>` : "–", "n"]])),
+    h("p", { class: "foot", text: "Regula: «preț bun» = prețul de acum este cu cel puțin 5 % sub mediana ultimelor 13 săptămâni din aceeași rețea; «mai scump decât de obicei» = cu cel puțin 5 % peste; altfel «preț obișnuit». Prețul include promoțiile (mediana magazinelor, săptămâna curentă). Fără verdict sub 7 săptămâni de istoric. Medianele sunt săptămânale, deci minimul pe 30 de zile are 4 valori." })]));
+
   // A1a: now, per network
-  let e = sec("Prețul în fiecare rețea");
+  e = sec("Prețul în fiecare rețea");
   const rows = now.map((q) => { const lv = P.live[q.n] || {}; return { name: q.n, v: q.x[0], v2: lv.pmed ?? null, n: lv.n, color: netColor(q.n), star: isCopied(q.n),
     tip: [q.n, "preț obișnuit: " + fmt.lei(q.x[0]), lv.pmed != null ? `la promoție: ${fmt.lei(lv.pmed)} (${fmt.n(lv.pn)} magazine)` : "fără promoție acum", "n = " + fmt.n(lv.n) + " magazine", isCopied(q.n) ? "prețuri parțial copiate" : ""].filter(Boolean) }; });
   const all = rows.flatMap((r) => [r.v, r.v2]).filter((v) => v != null), span = Math.max(...all) - Math.min(...all) || Math.max(...all) * 0.1;
@@ -105,6 +116,7 @@ try {
     h("p", { class: "take", text: pr.length ? `Cele mai multe promoții: ${pr[0].net} (${pr[0].n} prețuri distincte la promoție), reducere mediană ${fmt.pct(pr[0].disc, 0)}.` + (pBelow ? ` La ${pBelow.net}, ${fmt.sh(pBelow.below)} din promoții sunt sub cel mai mic preț obișnuit din altă rețea.` : "") : "Nu am văzut promoții la acest produs." }),
     pr.length ? h("div", { class: "plot" }, table(pr.map((q) => ({ ...q, _hatch: isCopied(q.net) })), [["Rețea", (q) => q.net], ["Timp la promoție", (q) => fmt.sh(q.share, 0) + "<small>din magazine-săptămâni</small>", "n"], ["Promoții", (q) => fmt.n(q.n), "n"],
       ["Reducere mediană", (q) => (q.disc < 0 ? "date neclare" : fmt.pct(q.disc, 0)), "n"], ["Sub prețul obișnuit din altă rețea", (q) => (q.below == null ? "–" : fmt.sh(q.below) + `<small>n = ${q.nb}</small>`), "n"], ["Ultima promoție", (q) => `${fmt.lei(q.last[1])}<small>${dmy(q.last[0])}</small>`, "n"]])) : null,
-    h("p", { class: "foot", text: "O promoție = un preț marcat ca promoție, numărat o dată pe rețea, dată de început și preț (prețurile copiate nu se numără de mai multe ori) · reducerea = 1 − prețul la promoție / ultimul preț obișnuit din același magazin · «sub prețul obișnuit din altă rețea»: prețul la promoție este mai mic decât cel mai mic preț obișnuit din celelalte rețele în aceeași săptămână · Mega nu marchează promoțiile în date · o reducere negativă înseamnă că marcajul de promoție nu e sigur." })]));
+    h("p", { class: "foot", text: "O promoție = un preț marcat ca promoție, numărat o dată pe rețea, dată de început și preț (prețurile copiate nu se numără de mai multe ori) · reducerea = 1 − prețul la promoție / ultimul preț obișnuit din același magazin · «sub prețul obișnuit din altă rețea»: prețul la promoție este mai mic decât cel mai mic preț obișnuit din celelalte rețele în aceeași săptămână · o reducere negativă înseamnă că marcajul de promoție nu e sigur." })]));
+  main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>
