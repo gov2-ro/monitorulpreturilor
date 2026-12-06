@@ -11,7 +11,7 @@ await boot();
 const main = document.querySelector("main");
 try {
   const [q, mag] = await Promise.all([get("calitate"), get("magazine")]);
-  main.append(opener("Cum calculăm și cât de sigure sunt datele.", "Aici explicăm ce comparăm, cum calculăm fiecare număr și unde datele sunt mai slabe."));
+  main.append(opener("Cum calculăm și cât de sigure sunt datele."));
   const sec = (t, ...k) => { const e = section(t, ...k); main.append(e); return e; };
   const ul = (items) => h("ul", { class: "prose", style: "padding-left:20px" }, items.map((t) => h("li", { text: t })));
 

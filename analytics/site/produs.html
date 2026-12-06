@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP, dataBox } from "./app.js";
+import { h, hasLogo, logoImg, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const id = /id=(\d+)/.exec(location.hash)?.[1];
@@ -21,10 +21,10 @@ try {
   const now = nets.map((n) => ({ n, x: lastOf(P.s[n].r) })).filter((q) => q.x).sort((a, b) => a.x[0] - b.x[0]);
   const lo = now[0], hi = now.at(-1);
   const wk = now.length ? W[Math.max(...now.map((q) => q.x[1]))] : P.asof;
-  main.append(opener(now.length > 1 ? `${esc(P.name)}: cel mai ieftin la ${lo.n}, <mark>${fmt.lei(lo.x[0])}</mark>; cel mai scump la ${hi.n}, ${fmt.lei(hi.x[0])}.`
-    : now.length ? `${esc(P.name)} costă <mark>${fmt.lei(lo.x[0])}</mark> la ${lo.n}.` : `${esc(P.name)}: nu avem un preț obișnuit recent.`,
-    `${esc(P.cat)} · cod ${P.id} · prețul obișnuit (fără promoții) este mediana magazinelor rețelei, în săptămâna ${dmy(wk)}. Prețurile vin din ${nets.length} ${nets.length === 1 ? "rețea" : "rețele"}. <a href="produse.html">Alt produs</a>`));
   const U = P.u ? { q: P.u[0], b: P.u[1], n: P.u[2], c: P.u[3] } : null;
+  main.append(h("div", { class: "opener" }, [h("h1", { html: esc(P.name) }),
+    h("p", { class: "pline" }, now.length ? [...now.flatMap((q, i) => [i ? " — " : "", h("span", { class: i === 0 && now.length > 1 ? "lo" : "" }, [hasLogo(q.n) ? logoImg(q.n) : null, `${fmt.lei(q.x[0])} ${q.n}`])]),
+      U ? h("span", { class: "up" }, ` · ${fmtUP(lo.x[0], U.q, U.b)}/${U.b === "buc" ? "buc" : U.b} la ${lo.n} (${packText(U.q, U.b, U.n)})`) : null] : "Nu avem un preț obișnuit recent.")]));
   if (P.amb) main.append(callout("Atenție:", "sub acest cod pot fi ambalaje diferite. Prețurile obișnuite din rețele diferă cu peste 80 % în cel puțin patru săptămâni. Prețul pe " + (U ? U.b : "kg") + " și diferențele dintre rețele nu sunt sigure."));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const isCopied = (n) => COPIED.includes(n);

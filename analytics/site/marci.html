@@ -6,15 +6,14 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, dataBox } from "./app.js";
+import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
   const M = await get("marci"), NM = M.nets;
   const pl = Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v);
   const nobr = new Set(M.no_brand);
-  main.append(opener(`La ${pl[0].n}, <mark>${fmt.sh(pl[0].v, 0)}</mark> dintre produse sunt marcă proprie.`,
-    `Mărcile proprii au prețuri pe kg sau litru diferite de ale mărcilor din aceeași categorie. Mărcile se compară prin același produs în mai multe rețele. Date până la ${dmy(M.asof)}.`));
+  main.append(opener(`La ${pl[0].n}, <mark>${fmt.sh(pl[0].v, 0)}</mark> dintre produse sunt marcă proprie.`));
   main.append(callout("Atenție la citire:", `Auchan și Penny nu trimit marca produsului. Pentru ele găsim marca proprie doar după nume, deci ponderea lor este mai mică decât în realitate.`));
   let e = section("Ponderea mărcii proprii în fiecare rețea"); main.append(e);
   chartCard(e, { title: "Produse de marcă proprie, din produsele rețelei",
@@ -34,7 +33,7 @@ try {
   const bl = M.brands;
   e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cele mai răspândite 40 de mărci" }),
     h("p", { class: "take", text: "100 = mediana rețelelor pentru același produs. Sub 100 înseamnă mai ieftin." }),
-    h("div", { class: "plot" }, table(bl, [["Marcă", (b) => esc(b.brand)], ["Produse", (b) => fmt.n(b.n), "n"], ...NM.map((n) => [n, (b) => (b.lv[n] ? `${fmt.d(b.lv[n][0], 0)}<small>n = ${b.lv[n][1]}</small>` : "–"), "n"])], { limit: 15 })),
+    h("div", { class: "plot" }, table(bl, [["Marcă", (b) => esc(b.brand)], ["Produse", (b) => fmt.n(b.n), "n"], ...NM.map((n) => [n, (b) => (b.lv[n] ? `<span class="${b.lv[n][1] < LOW_N ? "low" : ""}">${fmt.d(b.lv[n][0], 0)}<small>n = ${b.lv[n][1]}${b.lv[n][1] < LOW_N ? " · date puține" : ""}</small></span>` : "–"), "n"])], { limit: 15 })),
     h("p", { class: "foot", text: "Pentru fiecare marcă: media geometrică a raportului dintre prețul obișnuit al rețelei și mediana rețelelor, pe produse din cel puțin două rețele, fără ambalaje nesigure · afișăm o rețea doar cu cel puțin 5 produse · mărcile vin din sursă sau din primul cuvânt al numelui (Auchan și Penny nu trimit marca)." })]));
   main.append(dataBox());
 } catch (e) { fail(e); }

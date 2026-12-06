@@ -13,8 +13,7 @@ try {
   const [cost, ret, mag, vr, prd, geo, av] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate"), get("produse"), get("geografie"), get("disponibilitate")]);
   const I = idxInfo(cost), rows = levelRows(ret), lo = rows[0], hi = rows[rows.length - 1];
   const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
-  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`,
-    `Comparăm aceleași produse în ${rows.length} rețele, între ${dmy(I.first)} și ${dmy(I.last)}: prețuri obișnuite, fără promoții. Ultima săptămână are ${fmt.n(I.ns[I.ns.length - 1])} produse comune.`));
+  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`, `${rows.length} rețele · ${fmt.n(I.ns[I.ns.length - 1])} de produse comune`));
   main.append(callout("Atenție la citire:", `până la ${dmy(lowUntil())} colectarea a acoperit puține produse. Partea plată a graficului arată date lipsă, nu prețuri stabile.`));
   const k = h("div", { class: "kpis" }, [
     kpi("Schimbarea indicelui", fmt.sg(I.change), period(I.first, I.last)),

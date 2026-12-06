@@ -190,3 +190,24 @@ td a{text-decoration-color:var(--axis)}
 .fl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .fl label{font-size:14px;display:inline-flex;gap:8px;align-items:center}
 td.n small{white-space:nowrap}
+
+/* two-level nav: section row + page row */
+.top nav[aria-label="Secțiuni"] a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.top nav.sub{margin-top:0;gap:20px;border-top:1px solid var(--line)}
+.top nav.sub a{font-size:14px;min-height:40px}
+.top nav.sub a[aria-current]{border-bottom-width:2px}
+/* network logos */
+.nlogo{height:18px;width:18px;object-fit:contain;vertical-align:-4px;margin-right:6px;flex:none}
+.chip .nlogo{margin:0 -2px 0 0;vertical-align:0}
+.nlogo.w{background:#fff;border-radius:3px}
+.nlogo-bg{fill:transparent;pointer-events:none}
+.nlogo-bg.w{fill:#fff}
+svg image{pointer-events:none}
+.opener .pline{font-size:var(--t-h3,20px);line-height:1.4;color:var(--ink-2);margin-top:12px;max-width:none}
+.opener .pline .lo{color:var(--ink);font-weight:600}
+.opener .pline .up{font-size:15px}
+svg g.low{opacity:.5}
+svg g.low text{fill:var(--ink-2)}
+td.low,td.low small{color:var(--ink-2)}
+td.low{opacity:.75}
+span.low{color:var(--ink-2)}

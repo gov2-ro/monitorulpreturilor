@@ -11,8 +11,7 @@ await boot();
 const main = document.querySelector("main");
 try {
   const v = await get("variabilitate"), pn = v.per_network, N = Math.max(1, Math.round(changeMonths(v)));
-  main.append(opener(`Un preț din rețelele urmărite se schimbă în medie o dată la <mark>${N}</mark> ${N === 1 ? "lună" : "luni"}.`,
-    "Cât de des se schimbă un preț, în ce sens și cu cât. Prețurile sunt cele obișnuite, fără trecerile în și din promoție. Promoția este un indicator al rețelei; nu avem prețul vechi."));
+  main.append(opener(`Un preț se schimbă în medie o dată la <mark>${N}</mark> ${N === 1 ? "lună" : "luni"}.`));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const byFreq = [...pn].sort((a, b) => b.changes_per_30d - a.changes_per_30d), hi = byFreq[0], lo = byFreq.at(-1), tot = pn.reduce((a, x) => a + x.n_changes, 0);

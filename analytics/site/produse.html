@@ -14,8 +14,7 @@ try {
   const idx = (await Promise.all(Array.from({ length: P.shards }, (_, i) => get("search-" + i)))).flat(); // [id, name, categ, networks, min price]
   const norm = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const keyed = idx.map((r) => [norm(r[1] + " " + r[2]), r]);
-  main.append(opener(`Caută un produs și vezi în ce rețea costă mai puțin. Comparăm <mark>${fmt.n(idx.length)}</mark> de produse.`,
-    `Produsele sunt cele cu același cod în cel puțin două rețele. Pentru fiecare produs arătăm prețul obișnuit (fără promoții) în fiecare rețea, săptămână de săptămână, și magazinele cu cel mai mic preț. Date până la ${dmy(P.asof)}.`));
+  main.append(opener(`Caută unul din <mark>${fmt.n(idx.length)}</mark> de produse.`));
 
   // search
   const sec = (t) => { const e = section(t); main.append(e); return e; };

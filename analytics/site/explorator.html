@@ -11,8 +11,7 @@ await boot();
 const main = document.querySelector("main");
 try {
   const X = await get("explorator"), NM = X.nets;
-  main.append(opener(`Alege o categorie și filtrează <mark>${fmt.n(X.n)}</mark> de produse după marcă, ambalaj și preț pe unitate.`,
-    `Prețul pe kg, litru sau bucată apare când găsim mărimea ambalajului în nume. Ordonează după preț pe unitate, după diferența dintre rețele sau după răspândire. Date până la ${dmy(X.asof)}.`));
+  main.append(opener(`<mark>${fmt.n(X.n)}</mark> de produse, cu preț pe unitate.`));
   const sec = section("Explorator"); main.append(sec);
   const [cLab, cSel] = select("cat", X.cats.map((c, i) => [i, `${c.name} (${fmt.n(c.n)})`]), "Categorie: ");
   const [bLab, bSel] = select("base", [["", "orice unitate"], ["kg", "lei/kg"], ["l", "lei/l"], ["buc", "lei/buc"]], "Unitate: ");

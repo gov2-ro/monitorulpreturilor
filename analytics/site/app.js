@@ -43,6 +43,19 @@ export const NETS = ["Auchan", "Carrefour", "Cora", "Kaufland", "Lidl", "Mega", 
 export const slug = (n) => n.toLowerCase();
 export const netColor = (n) => (NETS.includes(n) ? `var(--n-${slug(n)})` : "var(--b2b)");
 export const COPIED = ["Penny", "Lidl", "Kaufland", "Supeco"]; // prices partly copied (Tier A)
+// network logos: one helper, keyed by network name. JPEG logos (Profi, Selgros) have a white background: class "w" = white tile in dark mode.
+const LOGO = { auchan: "png", carrefour: "png", cora: "png", kaufland: "png", lidl: "png", mega: "png", penny: "png", supeco: "png", profi: "jpg", selgros: "jpg" };
+const logoSrc = (n) => `img/retele/${slug(n)}.${LOGO[slug(n)]}`;
+export const hasLogo = (n) => !!LOGO[slug(String(n))];
+export const logoImg = (n) => h("img", { class: "nlogo" + (LOGO[slug(n)] === "jpg" ? " w" : ""), src: logoSrc(n), alt: "", width: 18, height: 18, loading: "lazy" });
+// SVG label with logo: draws logo + text; returns the text x offset used (labels keep the text name for screen readers)
+const LG = 22;
+export function netLabel(g, name, x, y, cls) {
+  if (!hasLogo(name)) return null;
+  g.append(s("rect", { x, y: y - 14, width: 18, height: 18, rx: 3, class: "nlogo-bg" + (LOGO[slug(name)] === "jpg" ? " w" : "") }),
+    s("image", { href: logoSrc(name), x, y: y - 14, width: 18, height: 18, preserveAspectRatio: "xMidYMid meet" }));
+  return x + LG;
+}
 
 // ---------- data ----------
 export async function get(name) {
@@ -94,7 +107,7 @@ export function chipRow() {
   row.append(h("button", { class: "chip all", type: "button", text: "Toate rețelele", onclick: () => { sel.clear(); setHash(); applySel(); } }));
   for (const n of NETS) {
     row.append(h("button", { class: "chip", type: "button", "data-n": n, "aria-pressed": "false", onclick: () => { sel.has(n) ? sel.delete(n) : sel.add(n); setHash(); applySel(); } },
-      [h("i", { style: `background:${netColor(n)}` }), n]));
+      [h("i", { style: `background:${netColor(n)}` }), logoImg(n), n]));
   }
   return row;
 }
@@ -110,16 +123,23 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["promotii.html", "Promoții reale"], ["explorator.html", "Explorator"], ["populare.html", "Produse populare"], ["marci.html", "Mărci"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
+// two-level nav: 4 sections; the second row lists the pages of the current section
+const SECTIONS = [
+  ["Prețuri", [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["promotii.html", "Promoții reale"], ["variabilitate.html", "Schimbări și promoții"]]],
+  ["Produse", [["produse.html", "Caută"], ["explorator.html", "Explorator"], ["populare.html", "Populare"], ["marci.html", "Mărci"]]],
+  ["Rețele și magazine", [["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"]]],
+  ["Metodă", [["metodologie.html", "Metodă și date"]]],
+];
 export const META = {};
 export async function boot() {
   try { Object.assign(META, await get("meta")); } catch (e) { console.error(e); }
   readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
   const here = { "produs.html": "produse.html", "brand.html": "explorator.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
-  const top = document.querySelector("header.top");
+  const top = document.querySelector("header.top"), secE = SECTIONS.find(([, pg]) => pg.some(([f]) => f === here)), sec = secE ? secE[1] : null;
   top.append(h("div", { class: "wrap" }, [
     h("div", { class: "l1" }, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
-    h("nav", { "aria-label": "Pagini" }, PAGES.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))),
+    h("nav", { "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": "true" } : {}), text: t }))),
+    sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null,
   ]));
   document.querySelector("main").classList.add("wrap");
   document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", {}, [
@@ -151,8 +171,9 @@ export function table(rows, cols, { limit = 0, hatchCol = 0 } = {}) {
   const t = h("table", {}, [
     h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: c[2] || "", text: c[0] })))),
     h("tbody", {}, rows.map((r, i) => h("tr", limit && i >= limit ? { hidden: true } : {},
-      cols.map((c, j) => h("td", { class: (c[2] || "") + (r._hatch && j === hatchCol ? " hc" : ""), html: r._hatch && j === hatchCol ? `<span>${c[1](r)}</span>` : c[1](r) }))))),
+      cols.map((c, j) => h("td", { class: (c[2] || "") + (r._hatch && j === hatchCol ? " hc" : "") + (r._low && j > 0 ? " low" : ""), html: r._hatch && j === hatchCol ? `<span>${c[1](r)}</span>` : c[1](r) }))))),
   ]);
+  for (const td of t.querySelectorAll("tbody td")) { const n = td.textContent.replace(/\s*\*$/, "").trim(); if (hasLogo(n)) td.prepend(logoImg(n)); }
   const w = h("div", { class: "tw" }, t);
   if (limit && rows.length > limit) {
     const b = h("button", { class: "btn more", type: "button", text: `Arată toate (${rows.length})` });
@@ -290,8 +311,8 @@ export function smallMultiples(host, w, o) {
 // ---------- dot plot: one row per item ----------
 // rows [{name,key?,v,v2?,n?,tip,color,star}], o {domain, ref:{v,label}, fmtV, showN, rowH, unit}
 export function dotPlot(host, w, o) {
-  const phone = w < 640, two = phone && o.showN, rowH = two ? 38 : o.rowH || 28;
-  const lw = o.labelW || (phone ? 76 : 100), rw = o.noValue ? 6 : phone ? 50 : o.showN ? 124 : 62, top = o.ref?.label ? 18 : 6, bot = 22;
+  const phone = w < 640, two = phone && o.showN, rowH = two ? 38 : o.rowH || 28, anyLow = o.rows.some((r) => r.low);
+  const lw = (o.labelW || (phone ? 76 : 100)) + (o.rows.some((r) => hasLogo(r.name)) ? LG : 0), rw = o.noValue ? 6 : phone ? 50 : o.showN ? 124 + (anyLow ? 64 : 0) : 62, top = o.ref?.label ? 18 : 6, bot = 22;
   const H = top + o.rows.length * rowH + bot, [d0, d1] = o.domain, X = lin(d0, d1, lw, w - rw);
   const fv = o.fmtV || ((v) => fmt.d(v, 1));
   const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
@@ -299,17 +320,18 @@ export function dotPlot(host, w, o) {
   if (o.ref) svg.append(s("line", { x1: X(o.ref.v), x2: X(o.ref.v), y1: top - 4, y2: H - bot, stroke: "var(--ink-2)", "stroke-width": 1 }),
     o.ref.label ? txt(X(o.ref.v), 11, o.ref.label, "", { "text-anchor": "middle" }) : null);
   o.rows.forEach((r, i) => {
-    const y = top + i * rowH + rowH / 2, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null) });
+    const y = top + i * rowH + rowH / 2, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null), class: r.low ? "low" : null });
     g.append(s("rect", { x: 0, y: y - rowH / 2, width: w, height: rowH, fill: "transparent", tip: r.tip }));
-    g.append(txt(0, two ? y - 3 : y + 5, r.name + (r.star ? " *" : ""), "lbl"));
-    if (two && r.n != null) g.append(txt(0, y + 13, "n = " + fmt.n(r.n)));
+    const ly = two ? y - 3 : y + 5, lx = netLabel(g, r.name, 0, ly);
+    g.append(txt(lx || 0, ly, r.name + (r.star ? " *" : ""), "lbl"));
+    if (two && r.n != null) g.append(txt(0, y + 13, "n = " + fmt.n(r.n) + (r.low ? " · date puține" : "")));
     if (r.v != null) {
       if (r.v2 != null) g.append(s("line", { x1: X(r.v), x2: X(r.v2), y1: y, y2: y, stroke: "var(--axis)", "stroke-width": 2 }),
         s("circle", { cx: X(r.v2), cy: y, r: 5, fill: "var(--surface)", stroke: r.color || "var(--ink)", "stroke-width": 2 }));
       g.append(s("circle", { cx: X(r.v), cy: y, r: 6, fill: r.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }));
       if (!o.noValue) {
         g.append(txt(w - rw + 10, y + 5, fv(r.v), "val"));
-        if (!two && o.showN && r.n != null) g.append(txt(w - rw + 56, y + 5, "n = " + fmt.n(r.n)));
+        if (!two && o.showN && r.n != null) g.append(txt(w - rw + 56, y + 5, "n = " + fmt.n(r.n) + (r.low ? " · date puține" : "")));
       }
     } else g.append(txt(X((d0 + d1) / 2), y + 5, r.empty || "date insuficiente", "", { "text-anchor": "middle" }));
     svg.append(g);
@@ -320,12 +342,13 @@ export function dotPlot(host, w, o) {
 // ---------- stacked rows (fractions) ----------
 // rows [{name,star,segs:[{v,fill,tx,tip}],right,net}], o {mid, legend:[{fill,label}], rowH}
 export function stackRows(host, w, o) {
-  const phone = w < 640, rowH = o.rowH || 30, lw = o.labelW || (phone ? 78 : 100), rw = o.rightW ?? (phone ? 60 : 90), top = o.mid ? 14 : 4, H = top + o.rows.length * rowH + 4;
+  const phone = w < 640, rowH = o.rowH || 30, lw = (o.labelW || (phone ? 78 : 100)) + (o.rows.some((r) => hasLogo(r.name)) ? LG : 0), rw = o.rightW ?? (phone ? 60 : 90), top = o.mid ? 14 : 4, H = top + o.rows.length * rowH + 4;
   if (o.legend) host.append(h("div", { class: "chips", style: "margin-bottom:8px" }, o.legend.map((l) => h("span", { class: "chip", style: "cursor:default;height:28px" }, [h("i", { style: `background:${l.fill}` }), l.label]))));
   const X = lin(0, 1, lw, w - rw), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
   o.rows.forEach((r, i) => {
     const y = top + i * rowH, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null) });
-    g.append(txt(0, y + rowH / 2 + 4, r.name + (r.star ? " *" : ""), "lbl"));
+    const lx = netLabel(g, r.name, 0, y + rowH / 2 + 4);
+    g.append(txt(lx || 0, y + rowH / 2 + 4, r.name + (r.star ? " *" : ""), "lbl"));
     let acc = 0;
     for (const sg of r.segs) {
       const x = X(acc), wd = X(acc + sg.v) - x; acc += sg.v;
@@ -342,12 +365,13 @@ export function stackRows(host, w, o) {
 
 // ---------- horizontal bars (one ink colour: the value is not an identity) ----------
 export function barRows(host, w, o) {
-  const phone = w < 640, lw = phone ? 78 : 100, rw = 56, rowH = 28, H = o.rows.length * rowH + 22;
+  const phone = w < 640, lw = (phone ? 78 : 100) + (o.rows.some((r) => hasLogo(r.name)) ? LG : 0), rw = 56, rowH = 28, H = o.rows.length * rowH + 22;
   const X = lin(0, o.max, lw, w - rw), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": o.label || "" });
   for (const v of niceTicks(0, o.max, phone ? 4 : 6)) svg.append(s("line", { x1: X(v), x2: X(v), y1: 0, y2: H - 22, class: "grid" }), txt(X(v), H - 6, o.tickFmt ? o.tickFmt(v) : fmt.d(v, 1), "tk", { "text-anchor": "middle" }));
   o.rows.forEach((r, i) => {
     const y = i * rowH, g = s("g", { "data-net": NETS.includes(r.name) ? r.name : null });
-    g.append(s("rect", { x: 0, y, width: w, height: rowH, fill: "transparent", tip: r.tip }), txt(0, y + 18, r.name, "lbl"),
+    const lx = netLabel(g, r.name, 0, y + 18);
+    g.append(s("rect", { x: 0, y, width: w, height: rowH, fill: "transparent", tip: r.tip }), txt(lx || 0, y + 18, r.name, "lbl"),
       s("rect", { x: lw, y: y + 5, width: Math.max(1, X(r.v) - lw), height: 18, rx: 0, fill: "var(--ink)", opacity: 0.8 }),
       txt(X(r.v) + 6, y + 19, o.fmtV(r.v), "val"));
     svg.append(g);
@@ -427,23 +451,29 @@ export const fmtUP = (price, qty, base, d = 2) => (price == null || !qty ? "–"
 // ---------- level 3: "Datele acestei pagini" box (one component, text per page) ----------
 const TA = "Prețurile din Penny, Lidl, Kaufland și Supeco sunt parțial copiate între magazine.";
 const BOX = {
-  "index.html": ["Indicele prețurilor obișnuite și nivelul fiecărei rețele.", "Același produs în aceeași rețea, săptămână cu săptămână; fără promoții.", [TA]],
-  "cost.html": ["Evoluția prețurilor obișnuite, coșurile și inflația oficială.", "Indice înlănțuit al mediei geometrice a modificărilor de preț; coșurile iau cel mai mic preț de rețea.", [TA, "Inflația oficială se compară doar ca ritm lunar."]],
-  "retele.html": ["Nivelul de preț al fiecărei rețele față de mediană.", "Raportul dintre prețul unei rețele și mediana rețelelor, pe produse comune.", [TA, "Compară doar produsele din cel puțin două rețele."]],
-  "magazine.html": ["Diferențele de preț dintre magazinele aceleiași rețele.", "Prețul magazinului față de mediana rețelei, pe ultimele 30 de zile.", [TA, "Mega nu marchează promoțiile."]],
-  "variabilitate.html": ["Cât de des și cât de mult se schimbă prețurile.", "Schimbări de preț la același produs și magazin, la 30 de zile.", [TA, "Mega nu marchează promoțiile.", "Promoțiile vechi de peste 60 de zile nu se numără."]],
-  "produse.html": ["Căutare de produse și cele mai mari diferențe între rețele.", "Același cod de produs; prețul obișnuit este mediana magazinelor rețelei.", [TA, "Un cod poate avea ambalaje diferite; prețul pe kg apare doar când găsim mărimea în nume."]],
-  "produs.html": ["Prețul unui produs în fiecare rețea, pe săptămână, și verdictul «Merită acum?».", "Mediana prețurilor obișnuite din magazinele rețelei; verdictul compară prețul actual cu istoricul rețelei.", [TA, "Mega nu marchează promoțiile.", "Un cod poate avea ambalaje diferite; vezi avertismentul."]],
-  "geografie.html": ["Prețuri pe județe și după mărimea localității.", "Indicele magazinului față de mediana rețelei, grupat pe județ și treaptă de populație.", [TA, "Unele județe au puține magazine."]],
-  "disponibilitate.html": ["Câte produse are fiecare rețea și cât de răspândite sunt.", "«Activ» înseamnă un preț valabil în ultimele patru zile; sursa nu arată retragerea unui produs.", [TA, "Lățimea nu se măsoară pentru rețelele cu prețuri copiate."]],
-  "promotii.html": ["Promoții reale: prețuri cu cel puțin 10 % sub prețul obișnuit al rețelei.", "Prețul actual față de mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea.", ["Mega nu marchează promoțiile; arătăm doar scăderile de preț.", TA, "Scăderile de peste 60 % sunt separate, pentru verificare.", "Arătăm cel mult 1.200 de promoții pe rețea, cele mai mari în lei."]],
-  "explorator.html": ["Produsele după categorie, marcă, ambalaj și preț pe unitate.", "Filtre în pagină; prețul pe unitate vine din mărimea citită din nume.", ["Marca lipsește la Auchan și Penny.", "Prețul pe unitate apare doar cu încredere mare sau medie.", "Un cod poate avea ambalaje diferite."]],
+  "index.html": ["Indicele prețurilor obișnuite și nivelul fiecărei rețele.", "Același produs în aceeași rețea, săptămână cu săptămână; fără promoții. Nivelul rețelei: 100 = mediana rețelelor, pe produse comune.", [TA]],
+  "cost.html": ["Evoluția prețurilor obișnuite, coșurile și inflația oficială.", "Indice înlănțuit al mediei geometrice a modificărilor de preț, pe produse prezente în ambele săptămâni, fără promoții; baza 100 în prima săptămână comparabilă. Coșurile iau cel mai mic preț de rețea.", [TA, "Inflația oficială se compară doar ca ritm lunar."]],
+  "retele.html": ["Nivelul de preț al fiecărei rețele față de mediană.", "Raportul dintre prețul unei rețele și mediana rețelelor, pe produse comune, în ultimele săptămâni. 100 = mediana; prețuri obișnuite, fără promoții.", [TA, "Compară doar produsele din cel puțin două rețele."]],
+  "magazine.html": ["Diferențele de preț dintre magazinele aceleiași rețele.", "Prețul magazinului față de mediana rețelei, pe aceleași produse, în ultimele 30 de zile; 100 = mediana rețelei. Fiecare magazin are cel puțin 30 de produse.", [TA, "Mega nu marchează promoțiile."]],
+  "variabilitate.html": ["Cât de des și cât de mult se schimbă prețurile.", "Schimbări de preț la același produs și magazin, la 30 de zile. Prețurile sunt cele obișnuite, fără trecerile în și din promoție; promoția este un indicator al rețelei, nu avem prețul vechi.", [TA, "Mega nu marchează promoțiile.", "Promoțiile vechi de peste 60 de zile nu se numără."]],
+  "produse.html": ["Căutare de produse și cele mai mari diferențe între rețele.", "Produse cu același cod în cel puțin două rețele; prețul obișnuit (fără promoții) este mediana magazinelor rețelei, pe săptămână.", [TA, "Un cod poate avea ambalaje diferite; prețul pe kg apare doar când găsim mărimea în nume."]],
+  "produs.html": ["Prețul unui produs în fiecare rețea, pe săptămână, și verdictul «Merită acum?».", "Prețul obișnuit (fără promoții) este mediana magazinelor rețelei, în ultima săptămână cu date; verdictul compară prețul actual cu istoricul rețelei.", [TA, "Mega nu marchează promoțiile.", "Un cod poate avea ambalaje diferite; vezi avertismentul."]],
+  "geografie.html": ["Prețuri pe județe și după mărimea localității.", "Indicele magazinului față de mediana rețelei, pe aceleași produse; 100 = mediana rețelei. Grupat pe județ și treaptă de populație. Magazinele au cel puțin 50 de produse comparate, în ultimele 30 de zile.", [TA, "Pentru Penny, Lidl, Kaufland și Supeco folosim doar prețurile citite direct, nu pe cele copiate.", "Unele județe au puține magazine."]],
+  "disponibilitate.html": ["Câte produse are fiecare rețea și cât de răspândite sunt.", "«Activ» înseamnă un preț valabil în ultimele patru zile; sursa nu arată retragerea unui produs. «Peste tot» = în cel puțin 5 rețele și în cel puțin jumătate din magazinele rețelelor fără prețuri copiate.", [TA, "Lățimea nu se măsoară pentru rețelele cu prețuri copiate."]],
+  "promotii.html": ["Promoții reale: prețuri cu cel puțin 10 % sub prețul obișnuit al rețelei.", "Prețul actual față de mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea. Scoatem produsele cu ambalaje diferite sub același cod și pe cele cu istoric scurt.", ["Mega nu marchează promoțiile; arătăm doar scăderile de preț.", TA, "Scăderile de peste 60 % sunt separate, pentru verificare.", "Arătăm cel mult 1.200 de promoții pe rețea, cele mai mari în lei."]],
+  "explorator.html": ["Produsele după categorie, marcă, ambalaj și preț pe unitate.", "Filtre în pagină; prețul pe kg, litru sau bucată apare când găsim mărimea ambalajului în nume. Ordonare după preț pe unitate, diferența dintre rețele sau răspândire.", ["Marca lipsește la Auchan și Penny.", "Prețul pe unitate apare doar cu încredere mare sau medie.", "Un cod poate avea ambalaje diferite."]],
   "populare.html": ["Produse și categorii cu cea mai mare răspândire și comparația pe prețul pe unitate.", "Popularitate = numărul de rețele și de magazine care vând produsul; nu avem date de vânzări.", ["Compară categorii, nu același produs: gama diferă de la o rețea la alta.", TA]],
-  "marci.html": ["Nivelul de preț al mărcilor și al mărcilor proprii, pe rețea.", "Același produs în mai multe rețele: prețul rețelei față de mediana rețelelor. Marca proprie față de mărci: mediana prețului pe kg sau litru în aceeași categorie.", ["Auchan și Penny nu trimit marca: pentru ele găsim marca proprie doar după numele produsului, deci ponderea lor este subestimată.", "Marca proprie față de mărci compară game diferite, nu același produs.", TA]],
+  "marci.html": ["Nivelul de preț al mărcilor și al mărcilor proprii, pe rețea.", "Mărcile se compară prin același produs în mai multe rețele: prețul rețelei față de mediana rețelelor. Marca proprie față de mărci: mediana prețului pe kg sau litru în aceeași categorie.", ["Auchan și Penny nu trimit marca: pentru ele găsim marca proprie doar după numele produsului, deci ponderea lor este subestimată.", "Marca proprie față de mărci compară game diferite, nu același produs.", TA]],
   "metodologie.html": ["Metodele și calitatea datelor.", "Vezi secțiunile de mai sus.", [TA]],
 };
+const CATP = ["cost.html", "retele.html", "explorator.html", "populare.html", "marci.html", "produs.html"];   // pages that show categories
+const LOWN = ["populare.html", "marci.html", "retele.html"];   // pages that compare networks on few products
+export const LOW_N = 10;   // a network cell with fewer products than this is grey, with "date puține"
 export function dataBox(extra = {}) {
   const f = location.pathname.split("/").pop() || "index.html", b = BOX[f] || ["", "", []], x = { ...extra };
+  b[2] = [...b[2], "Doar alimente și băuturi din supermarketuri.",
+    ...(CATP.includes(f) && META.n_categ_fixed ? [`Categoria este corectată pentru ${fmt.n(META.n_categ_fixed)} de produse (vin, bere, ciocolată, cafea, gumă), după reguli pe nume; categoria sursei rămâne în date.`] : []),
+    ...(LOWN.includes(f) ? [`O celulă cu mai puțin de ${LOW_N} produse este gri și are mențiunea «date puține»; nu intră în titluri și în «cel mai ieftin».`] : [])].filter((t, i, a) => a.indexOf(t) === i);
   const rows = [["Rezultat", x.rez || b[0]], ["Data", META.last_day ? "ultima observație: " + dmy(META.last_day) : "–"],
     ["Acoperire", x.acop || (META.n_stores ? `${fmt.n(META.n_stores)} magazine, ${META.n_networks} rețele, ${fmt.n(META.n_products)} produse (${fmt.n(META.n_panel)} în cel puțin două rețele)` : "–")],
     ["Cum comparăm", x.cum || b[1]], ["Limite", [...(x.limite || []), ...b[2]]]];

@@ -13,8 +13,7 @@ const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100
 try {
   const D = await get("disponibilitate");
   const C = D.classes.total, tot = Object.values(C).reduce((a, b) => a + b, 0), one = C["o singură rețea"] || 0, every = C["peste tot"] || 0;
-  main.append(opener(`<mark>${fmt.sh(one / tot)}</mark> dintre produse apar într-o singură rețea; doar ${fmt.sh(every / tot, 1)} sunt «peste tot».`,
-    `Numărăm produsele (același cod) cu un preț activ pe ${dmy(D.asof)}, în ${D.per_network.length} rețele: ${fmt.n(D.n_products)} de produse. «Peste tot» = în cel puțin 5 rețele și în cel puțin jumătate din magazinele rețelelor fără prețuri copiate.`));
+  main.append(opener(`<mark>${fmt.sh(one / tot)}</mark> dintre produse apar într-o singură rețea; doar ${fmt.sh(every / tot, 1)} sunt «peste tot».`, `${fmt.n(D.n_products)} de produse · ${D.per_network.length} rețele`));
   main.append(callout("Atenție la citire:", "sursa nu spune când un produs dispare dintr-un magazin. Un preț rămâne «activ» până la următoarea schimbare, chiar dacă produsul nu se mai vinde. Aici «are produsul» înseamnă «sursa a dat un preț pentru el în acel magazin și magazinul încă este citit»."));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const ord = D.per_network.map((q) => q.name), isA = (n) => COPIED.includes(n);

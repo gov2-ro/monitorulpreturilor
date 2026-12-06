@@ -34,8 +34,7 @@ try {
   // headline: strongest town-size effect among networks without copies (n >= 30)
   let top = null;
   for (const n of ord) if (!isA(n)) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!top || Math.abs(c.med - 100) > Math.abs(top.v - 100))) top = { n, b, v: c.med, k: c.n }; }
-  main.append(opener(`La ${top.n}, magazinele din ${BLL[top.b]} sunt cu <mark>${fmt.pct(Math.abs(top.v - 100), 1)}</mark> mai ${top.v > 100 ? "scumpe" : "ieftine"} decât mediana rețelei.`,
-    `Comparăm prețul fiecărui magazin cu mediana propriei rețele, pe aceleași produse: 100 = mediana rețelei. Magazinele au cel puțin 50 de produse comparate, în ultimele 30 de zile. ${fmt.n(G.n_stores)} de magazine. Pentru ${COPIED.join(", ")} folosim doar prețurile citite direct, nu pe cele copiate.`));
+  main.append(opener(`${top.n}: magazinele din ${BLL[top.b]} sunt cu <mark>${fmt.pct(Math.abs(top.v - 100), 1)}</mark> mai ${top.v > 100 ? "scumpe" : "ieftine"} decât mediana.`, `${fmt.n(G.n_stores)} de magazine`));
   main.append(callout("Atenție la citire:", `la ${COPIED.join(", ")}, multe prețuri din magazine sunt copiate de la 2–3 magazine-santinelă; aici folosim doar prețurile citite direct sau confirmate de o citire. În zonele cu peste 50 de magazine pe o rază de căutare, sursa poate omite magazinele cele mai scumpe.`));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
 

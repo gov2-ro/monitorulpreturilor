@@ -13,8 +13,7 @@ const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, t
 try {
   const c = await get("cost"), I = idxInfo(c), lowMs = date(lowUntil()).getTime();
   const dir = I.change >= 0 ? "crescut" : "scăzut";
-  main.append(opener(`Din ${monLong(date(I.first))} până în ${monLong(date(I.last))} ${I.last.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`,
-    "Indicele măsoară schimbarea prețului pe produse prezente în ambele săptămâni, fără promoții. Fiecare serie are baza 100 în prima săptămână comparabilă."));
+  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const warn = () => callout("Limită:", `până la ${dmy(lowUntil())} colectarea a acoperit puține produse. Partea plată a graficului arată date lipsă, nu prețuri stabile.`);

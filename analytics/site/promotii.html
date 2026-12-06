@@ -15,8 +15,7 @@ try {
   const files = await Promise.all(names.map((n) => get("promotii-" + n.toLowerCase())));
   const all = files.flat(), ver = await get("promotii-verificat");
   const total = Object.values(P.networks).reduce((a, x) => a + x[0], 0);
-  main.append(opener(`<mark>${fmt.n(total)}</mark> de produse costă acum cu cel puțin 10 % mai puțin decât de obicei.`,
-    `Comparăm prețul de acum cu mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea. Scoatem produsele cu ambalaje diferite sub același cod și pe cele cu istoric scurt. Date până la ${dmy(P.asof)}.`));
+  main.append(opener(`<mark>${fmt.n(total)}</mark> de produse costă acum cu cel puțin 10 % mai puțin decât de obicei.`));
   const sec = section("Lista promoțiilor"); main.append(sec);
   const cats = [...new Set(all.map((r) => r[2]))].sort((a, b) => a.localeCompare(b, "ro"));
   const [nLab, nSel] = select("net", [["", "Toate rețelele"], ...names.map((n) => [n, `${n} (${fmt.n(P.networks[n][0])})`])], "Rețea: ");
