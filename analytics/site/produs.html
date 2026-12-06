@@ -33,12 +33,14 @@ try {
   let e = sec("Merită acum?");
   const VL = { bun: "preț bun", obisnuit: "preț obișnuit", scump: "mai scump decât de obicei" };
   const vr = nets.map((n) => ({ n, v: P.amb ? null : P.v[n] })), withV = vr.filter((q) => q.v);
-  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Verdict pe rețea" }),
-    h("p", { class: "take", text: P.amb ? "Fără verdict: sub acest cod sunt ambalaje diferite, deci istoricul prețului nu este comparabil." : withV.length ? `${withV.filter((q) => q.v[0] === "bun").length} din ${withV.length} rețele au acum un preț bun, față de istoricul propriu.` : "Nu avem destule săptămâni de istoric pentru un verdict (minimum 7)." }),
-    h("div", { class: "plot" }, table(vr, [["Rețea", (q) => q.n], ["Verdict", (q) => q.v ? `<span class="verdict ${q.v[0]}">${VL[q.v[0]]}</span>` : P.amb ? "nesigur" : "date insuficiente"], ["Preț acum", (q) => q.v ? fmt.lei(q.v[1]) : "–", "n"],
-      ["Mediana pe 90 de zile", (q) => q.v ? fmt.lei(q.v[3]) + `<small>${fmt.sg(100 * (q.v[1] / q.v[3] - 1), 0)}</small>` : "–", "n"], ["Minim pe 30 de zile", (q) => q.v && q.v[2] != null ? fmt.lei(q.v[2]) : "–", "n"],
-      ["Cel mai ieftin în altă rețea", (q) => q.v && q.v[5] != null ? fmt.lei(q.v[5]) + `<small>${q.v[6]}${q.v[1] <= q.v[5] ? " · aici e mai ieftin" : ""}</small>` : "–", "n"]])),
-    h("p", { class: "foot", text: "Regula: «preț bun» = prețul de acum este cu cel puțin 5 % sub mediana ultimelor 13 săptămâni din aceeași rețea; «mai scump decât de obicei» = cu cel puțin 5 % peste; altfel «preț obișnuit». Prețul include promoțiile (mediana magazinelor, săptămâna curentă). Fără verdict sub 7 săptămâni de istoric. Medianele sunt săptămânale, deci minimul pe 30 de zile are 4 valori." })]));
+  // No verdict at all (ambiguous pack or < 7 weeks): one short line, no empty table.
+  if (!withV.length) e.append(h("p", { class: "take", text: P.amb ? "Fără verdict: cod cu ambalaje diferite." : "Fără verdict: sub 7 săptămâni de istoric." }));
+  else e.append(h("figure", { class: "cc" }, [h("h3", { text: "Verdict pe rețea" }),
+    h("p", { class: "take", text: `${withV.filter((q) => q.v[0] === "bun").length} din ${withV.length} rețele au acum un preț bun.` }),
+    h("div", { class: "plot" }, table(withV, [["Rețea", (q) => q.n], ["Verdict", (q) => `<span class="verdict ${q.v[0]}">${VL[q.v[0]]}</span>`], ["Preț acum", (q) => fmt.lei(q.v[1]), "n"],
+      ["Mediana pe 90 de zile", (q) => fmt.lei(q.v[3]) + `<small>${fmt.sg(100 * (q.v[1] / q.v[3] - 1), 0)}</small>`, "n"], ["Minim pe 30 de zile", (q) => q.v[2] != null ? fmt.lei(q.v[2]) : "–", "n"],
+      ["Cel mai ieftin în altă rețea", (q) => q.v[5] != null ? fmt.lei(q.v[5]) + `<small>${q.v[6]}${q.v[1] <= q.v[5] ? " · aici e mai ieftin" : ""}</small>` : "–", "n"]])),
+    h("p", { class: "foot", text: "«Preț bun» = cu ≥ 5 % sub mediana pe 13 săptămâni a rețelei; «mai scump» = cu ≥ 5 % peste. Include promoțiile." })]));
 
   // A1a: now, per network
   e = sec("Prețul în fiecare rețea");

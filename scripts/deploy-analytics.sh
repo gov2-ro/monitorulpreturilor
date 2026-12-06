@@ -11,7 +11,7 @@
 # Target "local" with an absolute root makes no SSH call (for tests).
 #
 # Remote layout (DreamHost: set the web directory of the subdomain to <root>/current):
-#   <root>/releases/<YYYYMMDD-HHMM>-<commit12>/   one full copy per release
+#   <root>/releases/<YYYYMMDD-HHMM>-<commit12>/   one release; unchanged files are hard links to the previous one
 #   <root>/current -> releases/<…>               switched atomically (ln -sfn + mv -T)
 # Rollback: re-point `current` at the previous release. The script keeps two releases.
 # DreamHost has a process limit: run one upload at a time.
@@ -67,7 +67,10 @@ run() { if [[ "$go" == "--go" ]]; then echo "+ $*"; "$@"; else echo "(dry run) $
 prev=$(rsh "readlink '$root/current' 2>/dev/null || true")
 echo "current release: ${prev:-none}; new: $rel"
 run rsh "mkdir -p '$root/releases'"
-run rsync -a --delete "$site/" "$dest/$rel/"
+# Hard-link unchanged files to the previous release: only changed files cross the wire,
+# and unchanged files take no extra disk. The path is relative to the new release dir.
+link=(); [[ -n "$prev" && "$prev" != "$rel" ]] && link=(--link-dest="../$(basename "$prev")")
+run rsync -a --delete --stats ${link[@]+"${link[@]}"} "$site/" "$dest/$rel/"
 run rsync -a "$stage/release.json" "$dest/$rel/release.json"
 # mv -T is GNU; on a BSD local target fall back to ln -sfn (not atomic, test only).
 run rsh "cd '$root' && ln -sfn '$rel' current.new && { mv -T current.new current 2>/dev/null || { rm -f current && mv current.new current; }; } && ls -l current"
