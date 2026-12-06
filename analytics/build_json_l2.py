@@ -21,6 +21,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 from build_json import load_cats, clabel, median, pct, nname, day_str  # noqa: E402
 from build_geo import TIER_A, BUCKETS, GEO  # noqa: E402
+import scope  # noqa: E402
 import networks as nets  # noqa: E402
 
 log = logging.getLogger("l2")
@@ -56,7 +57,7 @@ def build_products(db, outdir, sg, wf, limit, last):
     w0 = weeks[0]
     names = {}
     cat = {}
-    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM products_dim"):
+    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM pdim_fix"):
         names[pid] = name
         cat[pid] = cid
     panel = sorted(r[0] for r in db.execute("SELECT DISTINCT product_id FROM net_day"))
@@ -554,7 +555,9 @@ def main():
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     T = time.time()
+    scope.ensure_food_only(a.db)
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    scope.use_fixed_categ(db)
     geo = sqlite3.connect(f"file:{a.geo}?mode=ro", uri=True)
     load_cats(db)
     last = db.execute("SELECT MAX(end_day) FROM postings").fetchone()[0] - 1

@@ -8,6 +8,7 @@ Stages:
   scan    one sequential pass over source `prices_current` (rowid order, USB-friendly) -> pn_attr
           (modal brand, unit, network category per product x network).
   attr    local only: parse the pack size from the name -> products_attr (see parse_pack).
+  categ   local only: correct wrong source categories by name rules -> products_attr.categ_fixed (run after attr).
 Only stdlib. Use --debug for verbose logging.
 """
 import argparse
@@ -429,6 +430,61 @@ def run_off(db):
     log.info("OFF match: %d products matched to %d OFF codes, %.0fs", len(out), len(codes), time.time() - t0)
 
 
+# ------------------------------------------------------------------ category correction (local, from the name)
+# (rule, target leaf categ_id, name regex, excluding regex, source top categories where the product stays)
+# Source category names are wrong for some products (the same product id has different network categories).
+# Each rule needs a strong name signal; a product already in a plausible top category stays.
+_X = r"carnati|carnaciori|cascaval|branza|aperitiv|pt\.? bere|pentru bere|covrig|chips|arahide|biscuit|sos\b|otet|cond\b|condiment|ulei|dulceata|lemonade|ingh|jeleu|bomboane|napolitan|cereale|musli|baton|crois|cornulete|ministicle|tort|prajitur|eclere|desert|ciocolateria|otel|chocolad|\bbr\b"
+CATEG_RULES = [
+    ("guma", 127, r"\bgum[aă]\b|^(orbit|dirol|hubba bubba|trident|airwaves)\b", r"ingh|bil\.|jeleu|gumate|dulceata", ()),
+    ("vin", 105, r"^vin\b|\bvin (alb|ros[ui]|roze|rose|spumant|demisec|sec|dulce)\b|\b(cabernet|merlot|sauvignon|chardonnay|feteasca|pinot|prosecco|riesling|tamaioasa|busuioaca)\b",
+     _X, ("BAUTURI ALCOOLICE",)),
+    ("bere", 104, r"^bere\b|\bbere (blonda|bruna|fara|nefilt|sticla|doza|dz)\b|^(heineken|tuborg|ursus|bergenbier|timisoreana|stella artois|carlsberg|corona|budweiser|staropramen|skol)\b",
+     _X, ("BAUTURI ALCOOLICE", "BAUTURI NEALCOOLICE")),
+    ("ciocolata", 126, r"^ciocolata\b|^(milka|lindt|ritter sport|toblerone)\b.*\b(tableta|tab)\b",
+     _X + r"|calda|bautura|cake|cornet|brioss|delice|felie|calendar|lapte \d", ("COFETARIE, DESERT, DULCIURI", "SNACKS", "CEREALE", "CAFEA, CEAI", "BAUTURI NEALCOOLICE")),
+    ("cafea", 111, r"^cafea\b", _X + r"|bautura|filtre|lapte|crema|fursecuri|trufe|dulce|praline|rulou", ("CAFEA, CEAI",)),
+]
+_CR = [(n, t, re.compile(p, re.I), re.compile(x, re.I) if x else None, skip) for n, t, p, x, skip in CATEG_RULES]
+
+
+def fix_categ(name, top_name):
+    """-> (target categ id, rule) or None."""
+    for n, t, p, x, skip in _CR:
+        if top_name in skip or not p.search(name) or (x and x.search(name)):
+            continue
+        return t, n
+    return None
+
+
+def run_categ(db):
+    """products_attr.categ_fixed + categ_fix_rule. The source category stays in products_dim.categ_id."""
+    par = dict(db.execute("SELECT categ_id, parent_id FROM categories_dim"))
+    nm = dict(db.execute("SELECT categ_id, name FROM categories_dim"))
+
+    def top(c):
+        while par.get(c, 1) != 1 and c in par:
+            c = par[c]
+        return c
+
+    cols = {r[1] for r in db.execute("PRAGMA table_info(products_attr)")}
+    for c, ty in (("categ_fixed", "INT"), ("categ_fix_rule", "TEXT")):
+        if c not in cols:
+            db.execute(f"ALTER TABLE products_attr ADD COLUMN {c} {ty}")
+    db.execute("UPDATE products_attr SET categ_fixed = NULL, categ_fix_rule = NULL")
+    out, cnt = [], Counter()
+    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM products_dim"):
+        r = fix_categ(name, nm.get(top(cid), ""))
+        if r and r[0] != cid:
+            out.append((r[0], r[1], pid))
+            cnt[(r[1], nm.get(top(cid), ""))] += 1
+    db.executemany("UPDATE products_attr SET categ_fixed=?, categ_fix_rule=? WHERE product_id=?", out)
+    db.commit()
+    log.info("categ: %d products moved", len(out))
+    for k, v in sorted(cnt.items(), key=lambda x: -x[1]):
+        log.info("  %-10s from %-35s %d", k[0], k[1], v)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="/Volumes/DCx2/tmp/prices-full-merge.db")
@@ -437,6 +493,7 @@ def main():
     ap.add_argument("--attr", action="store_true")
     ap.add_argument("--posts", action="store_true")
     ap.add_argument("--off", action="store_true")
+    ap.add_argument("--categ", action="store_true", help="local: correct source categories by name rules")
     ap.add_argument("--limit-products", type=int)
     ap.add_argument("--limit-rows", type=int)
     ap.add_argument("--debug", action="store_true")
@@ -449,6 +506,8 @@ def main():
         run_posts(db, a.limit_products)
     if a.attr:
         run_attr(db)
+    if a.categ:
+        run_categ(db)
     if a.off:
         run_off(db)
 

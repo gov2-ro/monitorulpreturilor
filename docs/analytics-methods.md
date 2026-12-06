@@ -98,3 +98,9 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 
 ### Open Food Facts (spike, no-go)
 `analytics/off_fetch.py` filters the OFF CSV dump to Romania (ODbL data; attribute OFF on any page that uses it; images are CC BY-SA and are not used). `build_l3.py --off` writes `off_match(product_id, code, score, rule)` and `off_attr`. Rule: same brand key and base unit, pack size within 2 %, at least 60 % of our name words found in the OFF name, no equal second candidate. Result: 4.7 % of panel products at about 81 % precision, below the go/no-go (15 % at 90 %). No page uses OFF data. See the activity log, 2026-12-06 phase 4.
+
+## Scope and category correction (2026-12-06)
+- Scope: food and drinks from supermarkets. `analytics/scope.py` holds `NON_FOOD_TOP` (source top category `MASTI, MANUSI, DEZINFECTANTI`). `ensure_food_only()` runs at the start of `build_json.py`, `build_json_l2.py`, `build_json_l3.py` and in `build_geo.py --derive`. It deletes those products from the derived tables (idempotent). Alcohol stays.
+- Category correction: `build_l3.py --categ` (local, 1 s) writes `products_attr.categ_fixed` and `categ_fix_rule`. Rules (`CATEG_RULES`): gum, wine, beer, chocolate bar, coffee, by a strong name signal. A product already in a plausible top category stays. The source category stays in `products_dim.categ_id`. Builders read `pdim_fix` (`scope.use_fixed_categ`). The variability page still uses the source category.
+- Order: level 2 builders, `build_l3.py --scan --posts --attr --categ`, `build_json.py` (reads `categ_fixed` when it exists), `build_geo.py --derive`, `build_json_l2.py`, `build_json_l3.py`.
+- Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).

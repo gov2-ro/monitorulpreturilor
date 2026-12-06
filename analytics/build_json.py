@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 import networks as nets  # noqa: E402
+import scope  # noqa: E402
 
 ORD0 = dt.date(2026, 1, 1).toordinal()
 log = logging.getLogger("json")
@@ -155,7 +156,7 @@ def build_cost(db, meta):
         """SELECT b.day, b.network_id, p.categ_id, SUM(ln(b.p_med / a.p_med)), COUNT(*)
            FROM nd a JOIN nd b ON b.product_id = a.product_id AND b.network_id = a.network_id
                 AND b.day = a.day + 7
-           JOIN products_dim p ON p.product_id = a.product_id
+           JOIN pdim_fix p ON p.product_id = a.product_id
            WHERE b.p_med / a.p_med BETWEEN ? AND ?
            GROUP BY 1, 2, 3""", REL_BOUNDS).fetchall()
     W = len(weeks)
@@ -293,7 +294,7 @@ def build_baskets(db, meta):
 def build_retele(db, cname_map):
     # monthly mean per (month, product, net)
     prod_m = defaultdict(lambda: defaultdict(dict))  # month -> product -> {net: price}
-    categ = dict(db.execute("SELECT product_id, categ_id FROM products_dim"))
+    categ = dict(db.execute("SELECT product_id, categ_id FROM pdim_fix"))
     for pid, net, m, p in db.execute(
         "SELECT product_id, network_id, strftime('%Y-%m', date('2026-01-01', '+' || day || ' days')), AVG(p_med) "
         "FROM nd GROUP BY 1, 2, 3"):
@@ -668,7 +669,9 @@ def main():
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     os.makedirs(a.out, exist_ok=True)
+    scope.ensure_food_only(a.db)
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    scope.use_fixed_categ(db)
     db.create_function("ln", 1, math.log, deterministic=True)
     meta = dict(db.execute("SELECT key, value FROM build_meta"))
     maxend = db.execute("SELECT MAX(end_day) FROM postings").fetchone()[0]

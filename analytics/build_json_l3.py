@@ -24,6 +24,7 @@ from build_json import load_cats, clabel, median, nname, day_str  # noqa: E402
 from build_json_l2 import write, r2, MAX_FILE  # noqa: E402
 from build_geo import TIER_A  # noqa: E402
 import networks as nets  # noqa: E402
+import scope  # noqa: E402
 
 log = logging.getLogger("l3json")
 GOOD, DEAR = 0.95, 1.05      # "Merită acum?": now / 90-day median
@@ -135,13 +136,14 @@ def step_meta(db, outdir, attr):
     m["n_networks"] = len(cons)
     m["n_products"] = db.execute("SELECT COUNT(DISTINCT product_id) FROM prod_now").fetchone()[0]
     m["n_panel"] = db.execute("SELECT COUNT(DISTINCT product_id) FROM net_day").fetchone()[0]
+    m["n_categ_fixed"] = db.execute("SELECT COUNT(*) FROM products_attr WHERE categ_fixed IS NOT NULL").fetchone()[0] if db.execute("SELECT 1 FROM pragma_table_info('products_attr') WHERE name='categ_fixed'").fetchone() else 0
     write(outdir, "meta.json", m)
     log.info("meta: %s", {k: m[k] for k in ("n_stores", "n_networks", "n_products", "n_panel")})
 
 
 def step_promo(db, outdir, attr):
     last = int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0])
-    names = {r[0]: (r[1], r[2]) for r in db.execute("SELECT product_id, name, categ_id FROM products_dim")}
+    names = {r[0]: (r[1], r[2]) for r in db.execute("SELECT product_id, name, categ_id FROM pdim_fix")}
     reg = defaultdict(dict)   # pid -> {net: regular live median}
     for pid, net, preg in db.execute("SELECT product_id, network_id, p_reg FROM prod_now WHERE p_reg IS NOT NULL"):
         reg[pid][net] = preg
@@ -202,7 +204,7 @@ def load_products(db, attr):
     """pid -> dict(name, cid, top, nn, ns, nets{net: (n_live, n_promo, p_reg, p_promo)}); consumer networks only."""
     top, nm = top_cat(db)
     P = {}
-    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM products_dim"):
+    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM pdim_fix"):
         P[pid] = {"name": name, "cid": cid, "top": top(cid), "nets": {}}
     for pid, net, nl, npr, preg, ppro in db.execute("SELECT product_id, network_id, n_live, n_promo, p_reg, p_promo FROM prod_now"):
         if pid in P and not nets.is_b2b(net):
@@ -393,7 +395,9 @@ def main():
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     steps = set(a.only.split(",")) if a.only else {"products", "search", "promo", "explorer", "brands", "popular", "off", "meta"}
+    scope.ensure_food_only(a.db)
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    scope.use_fixed_categ(db)
     load_cats(db)
     attr = load_attr(db)
     t = time.time()

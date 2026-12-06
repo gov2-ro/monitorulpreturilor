@@ -33,6 +33,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 from build_panel import day_of, day_str, timed, median, ORD0  # noqa: E402
+import scope  # noqa: E402
 
 log = logging.getLogger("geo")
 TIER_A = ("PENNY", "4055329000008", "KAUFLAND", "SUPECO")
@@ -392,6 +393,11 @@ def main():
             run_scan(a.db, geo, day_of(a.obs_since), a.max_rows)
     if a.derive:
         with timed("derive"):
+            geo.close()
+            scope.ensure_food_only(a.analytics)
+            log.info("scope: %d geo rows of non-food products dropped", scope.prune_geo(a.out, a.analytics))
+            geo = sqlite3.connect(a.out)
+            geo.executescript("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-500000;")
             run_derive(geo, a.analytics)
     geo.close()
     log.info("%s = %.1f MB", a.out, os.path.getsize(a.out) / 1e6)
