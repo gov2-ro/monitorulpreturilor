@@ -4,6 +4,12 @@
 
 ## General
 
+### 2026-12-06 — Full-history DB topped up from the VPS (merged + verified on a copy)
+- **Done:** restored the VPS dump of 2026-12-05 and the 7 retention archive files (20261120T1542) to scratch DBs on DCx2. Merged both into a copy of the local full DB with the new `merge_vps_snapshot.py`. Verified the result. The swap onto geana waits for the owner.
+- **Measured:** local full DB before: 53,626,542 `prices` rows, ids to 1,010,201,522 (= the last VPS id fetched 2026-10-28, so one id sequence). Dump: 23,541,576 rows, 15,601,564 with a new id, of which 1,834,634 match an existing local key. Archive: 3,495,995 rows with a new id, 1,849,840 of them deleted from the VPS. After: **67,399,765 rows (+13,773,223: 13,766,930 dump + 6,293 archive)**, gas 467,426, `prices_current` 18,317,843 (= VPS, 0 diffs), `price_daily_min` 12,933. `quick_check` ok; 0 VPS or archive keys missing; 0 non-ISO `price_date`. Times: restore 17 min; copy 8 min; merge 2 h 40 min; verify 1 h 44 min (USB 2).
+- **Hard:** geana linked at USB 1.1 (12 Mb/s, ~1 MB/s) through a hub; a 15.7 GB copy would take ~5 h. Fixed by the owner (direct USB 3: 46 MB/s). The local DB is WAL mode, so read-only opens need `file:…?immutable=1` (`mode=ro` cannot create `-shm`). The VPS retention had already deleted rows newer than the local DB; they were only in the archive files, which had no Mac copy (clbdk-dev-0512 pulled them).
+- **Decided:** merge on an SSD copy and swap files, not in place on the only copy (cost: ~19 GB more on geana; in place would risk a hot journal on the irreplaceable file for hours). Keep VPS ids (the next merge starts at the target max(id)). Dedup on the writers' UNIQUE key; a key match only moves `last_checked_at`. The ~3.5M sentinel re-inserts of 2026-10-30 all had a local twin, so they added nothing. `prices_current` taken from the VPS.
+
 ### 2026-12-05 — Local analytics v1 built on the VPS restore (prototype)
 - **Done:** `analytics/build_panel.py` (stage, postings, weekly network panel), `analytics/build_json.py` (6 JSON files + `sanity.txt`), `analytics/site/` (6 pages, Observable Plot, Romanian copy), `docs/analytics-methods.md`. Source: VPS restore only. The full merge DB is not yet run.
 - **Measured (full prototype run):**
