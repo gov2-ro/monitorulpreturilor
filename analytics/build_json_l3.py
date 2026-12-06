@@ -182,6 +182,206 @@ def step_promo(db, outdir, attr):
                                     "top_per_network": TOP_PROMO})
     log.info("promotions: %s; per network %s", dict(cnt), shown)
 
+# ------------------------------------------------------------------ phase 3: explorer, brands, popular products
+NETS_ORDER = ["Auchan", "Carrefour", "Cora", "Kaufland", "Lidl", "Mega", "Penny", "Profi", "Supeco"]   # bit order in the explorer
+PL_OF = {"Kaufland": "Kaufland", "Carrefour": "Carrefour+Cora", "Cora": "Carrefour+Cora", "Mega": "Mega", "Profi": "Profi",
+         "Lidl": "Lidl", "Auchan": "Auchan", "Penny": "Penny"}
+
+
+def top_cat(db):
+    par = {c: p for c, p in db.execute("SELECT categ_id, parent_id FROM categories_dim")}
+    nm = {c: n for c, n in db.execute("SELECT categ_id, name FROM categories_dim")}
+    def top(c):
+        while par.get(c, 1) != 1 and c in par:
+            c = par[c]
+        return c
+    return top, nm
+
+
+def load_products(db, attr):
+    """pid -> dict(name, cid, top, nn, ns, nets{net: (n_live, n_promo, p_reg, p_promo)}); consumer networks only."""
+    top, nm = top_cat(db)
+    P = {}
+    for pid, name, cid in db.execute("SELECT product_id, name, categ_id FROM products_dim"):
+        P[pid] = {"name": name, "cid": cid, "top": top(cid), "nets": {}}
+    for pid, net, nl, npr, preg, ppro in db.execute("SELECT product_id, network_id, n_live, n_promo, p_reg, p_promo FROM prod_now"):
+        if pid in P and not nets.is_b2b(net):
+            P[pid]["nets"][nname(net)] = (nl, npr, preg, ppro)
+    return {k: v for k, v in P.items() if v["nets"]}, nm
+
+
+def step_explorer(db, outdir, attr):
+    P, nm = load_products(db, attr)
+    real = set(r[0] for r in db.execute("SELECT product_id FROM promo_cand WHERE price <= 0.9 * base AND hist_ok = 1"))
+    shards = defaultdict(list)
+    for pid, p in P.items():
+        a = attr.get(pid, {})
+        u = unit_of(a)
+        regs = [v[2] for v in p["nets"].values() if v[2] is not None]
+        price = median(regs) if regs else median([v[3] for v in p["nets"].values()])
+        mask = sum(1 << NETS_ORDER.index(n) for n in p["nets"] if n in NETS_ORDER)
+        gap = round(100 * (max(regs) / min(regs) - 1)) if len(regs) >= 2 and not a.get("pack_ambiguous") else None
+        fl = (1 if a.get("private_label") else 0) | (2 if pid in real else 0) | (4 if a.get("pack_ambiguous") else 0)
+        shards[p["top"]].append([pid, p["name"], a.get("brand"), fl, r2(price), r2(price / u[0]) if u else None, u[1] if u else None,
+                                 round(u[0], 3) if u else None, len(p["nets"]), sum(v[0] for v in p["nets"].values()), mask, gap, clabel(p["cid"])])
+    for f in glob.glob(os.path.join(outdir, "ex-*.json")):
+        os.remove(f)
+    man = []
+    for tc, rows in sorted(shards.items(), key=lambda x: -len(x[1])):
+        rows.sort(key=lambda r: (-r[8], -r[9]))
+        files, i, k = [], 0, 0
+        while i < len(rows):
+            n = 1500
+            while True:
+                chunk = rows[i:i + n]
+                sz = len(json.dumps(chunk, ensure_ascii=False, separators=(",", ":")).encode())
+                if sz < MAX_FILE * 0.95 or n <= 100:
+                    break
+                n = int(n * 0.8)
+            fn = f"ex-{tc}-{k}.json"
+            write(outdir, fn, chunk)
+            files.append(fn)
+            i += len(chunk)
+            k += 1
+        man.append({"id": tc, "name": (nm.get(tc) or str(tc)).capitalize(), "n": len(rows), "files": files})
+    write(outdir, "explorator.json", {"nets": NETS_ORDER, "cats": man, "n": sum(len(v) for v in shards.values()), "asof": day_str(int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0]))})
+    log.info("explorer: %d products, %d shards, %d top categories", sum(len(v) for v in shards.values()), sum(len(m["files"]) for m in man), len(man))
+
+
+def step_brands(db, outdir, attr):
+    P, nm = load_products(db, attr)
+    # 1. price level of a brand per network: same product, current regular prices, ratio to the cross-network median
+    byb = defaultdict(lambda: defaultdict(list))
+    cnt = Counter()
+    for pid, p in P.items():
+        a = attr.get(pid, {})
+        if not a.get("brand") or a.get("pack_ambiguous") or a.get("private_label"):
+            continue
+        reg = {n: v[2] for n, v in p["nets"].items() if v[2] is not None}
+        if len(reg) < 2:
+            continue
+        cm = median(list(reg.values()))
+        cnt[a["brand"]] += 1
+        for n, v in reg.items():
+            if 0.5 <= v / cm <= 2.0:
+                byb[a["brand"]][n].append(math.log(v / cm))
+    brands = []
+    for b, c in cnt.most_common(40):
+        lv = {n: [round(100 * math.exp(sum(x) / len(x)), 1), len(x)] for n, x in byb[b].items() if len(x) >= 5}
+        brands.append({"brand": b, "n": c, "lv": lv})
+    # 2. own private-label share per network
+    live, own = Counter(), Counter()
+    for pid, p in P.items():
+        a = attr.get(pid, {})
+        for n in p["nets"]:
+            live[n] += 1
+            own[n] += int(bool(a.get("private_label")) and a.get("pl_group") == PL_OF.get(n))
+    plshare = {n: [own[n], live[n]] for n in NETS_ORDER if live[n]}
+    # 3. private label against brands, same leaf category, median unit price (kg or l), trusted pack sizes only
+    cats = defaultdict(lambda: {True: [], False: []})
+    for pid, p in P.items():
+        a = attr.get(pid, {})
+        u = unit_of(a)
+        if not u or u[1] == "buc" or a.get("pack_ambiguous"):
+            continue
+        regs = [v[2] for v in p["nets"].values() if v[2] is not None]
+        if regs:
+            cats[(p["cid"], u[1])][bool(a.get("private_label"))].append(median(regs) / u[0])
+    plc = []
+    for (cid, base), d in cats.items():
+        if len(d[True]) >= 15 and len(d[False]) >= 15:
+            a_, b_ = median(d[True]), median(d[False])
+            plc.append({"cat": clabel(cid), "base": base, "pl": [r2(a_), len(d[True])], "br": [r2(b_), len(d[False])], "ratio": round(100 * a_ / b_)})
+    plc.sort(key=lambda x: -(x["pl"][1] + x["br"][1]))
+    write(outdir, "marci.json", {"brands": brands, "pl_share": plshare, "pl_cats": plc[:25], "nets": NETS_ORDER,
+                                 "no_brand": ["Auchan", "Penny"], "asof": day_str(int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0]))})
+    log.info("brands: %d brands, %d pl categories, pl share %s", len(brands), len(plc), {n: round(v[0] / v[1], 3) for n, v in plshare.items()})
+
+
+import re
+# everyday categories: (key, label, base unit, name regex that must match, name regex that must not match, category-name filter)
+EVERY = [
+    ("oua", "Ouă (lei/ou)", "buc", r"\bou[aă]\b", r"cioc|paste|taitei|vopsea|prepel|dulce|sos|alba|liofiliz|faina|lichid|praf|glazura|decor|jucarie|surpriz", None),
+    ("lapte", "Lapte (lei/l)", "l", r"^lapte\b|\blapte (uht|proasp|de vaca|integral|semidegresat|degresat|1|2|3)", r"condens|praf|batut|orez|cocos|migdale|ovaz|soia|bebelus|formula|crema|iaurt|cu |sos", None),
+    ("paine", "Pâine (lei/kg)", "kg", r"\bpaine\b|\bfranzel", r"cu |pesmet|mix|faina|uscata|snack|crut|prajit|toast|aluat|pizza|ghimbir|sandwich|burger|hot|gem|unt|piper|taiat", None),
+    ("cafea", "Cafea (lei/kg)", "kg", r"\bcafea\b|\bcafe\b", r"iaurt|muller|zmeura|lapte|prajitura|tiramisu|nuga|gust|capsul|instant|3in1|2in1|bautura|inghet|cu |racita|tort|bomboane|ciocolata|crema|biscuit|bauturi|sirop|filtru|pad|dolce|cappucc|latte|espresso machine", None),
+    ("bere", "Bere (lei/l)", "l", r".", r"fara alcool|0[.,]0|malt", "BERE"),
+    ("ulei", "Ulei de floarea-soarelui (lei/l)", "l", r"(?=.*\bulei\b)(?=.*(floarea|soarelui|rafinat))", r"ton|sardin|ansoa|motor|parfum|corp|par\b|bronz|esential|aroma|hidrat|crema|sampon|masline verzi|masline negre|cocos|uleiul|in ulei|cu ulei|fidea|rapita bio|spray|salata|sos|piele|de peste|cod|ficat|lemn|masaj|ricin|argan", None),
+    ("zahar", "Zahăr (lei/kg)", "kg", r"\bzahar\b", r"fara|0%|sirop|bomboane|jeleu|cu |gum|inghet|ciocolata|biscuit|suc|bautura|vanilat|stevia|indulcitor|gem|dulceata|fructe|dr\.?oetker|aroma|sos|cereale|musli", None),
+    ("faina", "Făină (lei/kg)", "kg", r"\bfaina\b", r"crema|biscuiti|paste|prajitura|pesti|pui|mix|pizza|cu |fara gluten|bere|aluat|panificatie|bebelus|cereale|gem|sos|migdale|cocos|nuca|alune", None),
+    ("orez", "Orez (lei/kg)", "kg", r"\borez\b", r"lapte|crispy|cereale|cu |si |sos|vafe|rondele|prajitura|bautura|budinca|snack|chips|taitei|fidea|salata|gata|fiert|expres|plic|ulei|faina|paste|biscuiti|batoane|glut|napolitane|wafer|bere|soufflé|fulgi|pufos|crisp|inflat|bebelus|sushi rolls|fierbere|10 min|sac", None),
+    ("unt", "Unt (lei/kg)", "kg", r"\bunt\b", r"arahide|alune|migdale|cocos|ciocolata|cacao|aluat|fistic|shea|corp|buze|cu |cantaloup|seu|cafea|biscuit|mere|fasole|pateu|tort|porc|ceafa|bisc", None),
+    ("branza", "Brânză (lei/kg)", "kg", r".", r"^$", "BRANZETURI"),
+    ("iaurt", "Iaurt (lei/kg)", "kg", r".", r"^$", "IAURTURI"),
+    ("apa", "Apă plată (lei/l)", "l", r".", r"^$", "APA PLATA"),
+    ("pui", "Carne de pasăre (lei/kg)", "kg", r".", r"^$", "PASARE"),
+    ("cartofi", "Cartofi (lei/kg)", "kg", r"^cartofi\b|\bcartofi (albi|rosii|noi|spalati|de |aurii|galbeni|vrac|import|ro)", r"chips|crisp|prajit|piure|congel|snack|pufuleti|fulgi|taitei|cu |mix|wedges|rondele|bagheta|crochete|galuste|sote|mici|gata|aperitiv|gatit|crud pas", None),
+]
+
+
+def step_popular(db, outdir, attr):
+    P, nm = load_products(db, attr)
+    cn = {c: n for c, n in db.execute("SELECT categ_id, name FROM categories_dim")}
+    out = {"cats": [], "rows": {}}
+    for key, label, base, inc, exc, catf in EVERY:
+        inc_re, exc_re = re.compile(inc, re.I), re.compile(exc, re.I)
+        per = defaultdict(list)     # net -> [(unit price, pid)]
+        seen = set()
+        for pid, p in P.items():
+            a = attr.get(pid, {})
+            u = unit_of(a)
+            if not u or u[1] != base or a.get("pack_ambiguous") or (catf and cn.get(p["cid"]) != catf):
+                continue
+            if catf is None and (not inc_re.search(p["name"] or "") or exc_re.search(p["name"] or "")):
+                continue
+            if catf and exc_re.search(p["name"] or "") and exc != r"^$":
+                continue
+            if base == "buc" and u[0] < 4:
+                continue
+            seen.add(pid)
+            for n, v in p["nets"].items():
+                pr = v[2] if v[2] is not None else v[3]
+                per[n].append((pr / u[0], pid))
+        rows = {}
+        from build_json import pct
+        allm = median([x for lst in per.values() for x, _ in lst]) if per else 0
+        for n, lst in per.items():
+            if len(lst) < 5:
+                continue
+            xs = sorted(x for x, _ in lst)
+            lo = min([t for t in lst if t[0] >= 0.4 * allm] or lst)      # the cheapest product, without likely size errors (< 0.4 x the category median)
+            rows[n] = {"n": len(xs), "p25": r2(pct(xs, 0.25)), "med": r2(pct(xs, 0.5)), "p75": r2(pct(xs, 0.75)), "min": r2(lo[0]), "min_id": lo[1], "min_name": P[lo[1]]["name"]}
+        pl = sum(1 for pid in seen if attr.get(pid, {}).get("private_label"))
+        out["cats"].append({"key": key, "label": label, "base": base, "n_products": len(seen), "pl": pl, "nets": rows,
+                            "ge5": sum(1 for pid in seen if len(P[pid]["nets"]) >= 5)})
+        log.info("popular %-8s products %5d, networks with >= 5 products: %d", key, len(seen), len(rows))
+    # popularity statistics per source category (top level) and top products by breadth
+    topc, nm2 = top_cat(db)
+    stat = defaultdict(lambda: [0, 0, 0, 0, 0])
+    topp = []
+    for pid, p in P.items():
+        a = attr.get(pid, {})
+        s_ = stat[p["top"]]
+        nn_, ns_ = len(p["nets"]), sum(v[0] for v in p["nets"].values())
+        s_[0] += 1; s_[1] += nn_ >= 5; s_[2] += bool(a.get("private_label")); s_[3] += ns_; s_[4] += nn_
+        if nn_ >= 2:
+            topp.append((nn_, ns_, pid))
+    topp.sort(reverse=True)
+    out["stats"] = sorted(([nm2.get(c, str(c)).capitalize(), v[0], round(v[1] / v[0], 3), round(v[2] / v[0], 3), round(v[3] / v[0]), round(v[4] / v[0], 2)] for c, v in stat.items()), key=lambda x: -x[1])
+    def trow(t):
+        a = attr.get(t[2], {}); u = unit_of(a)
+        p = P[t[2]]; regs = [v[2] for v in p["nets"].values() if v[2] is not None]
+        pr = median(regs) if regs else None
+        return [t[2], p["name"], clabel(p["cid"]), t[0], t[1], r2(pr), r2(pr / u[0]) if u and pr else None, u[1] if u else None]
+    out["top"] = [trow(t) for t in topp[:40]]
+    bycat = defaultdict(list)
+    for t in topp:
+        bycat[P[t[2]]["top"]].append(t)
+    out["top_by_cat"] = {nm2.get(c, str(c)).capitalize(): [trow(t) for t in v[:8]] for c, v in sorted(bycat.items(), key=lambda x: -len(x[1])) if len(v) >= 20}
+    out["asof"] = day_str(int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0]))
+    sz = write(outdir, "populare.json", out)
+    log.info("popular.json %.0f KB", sz / 1024)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -192,7 +392,7 @@ def main():
     ap.add_argument("--debug", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    steps = set(a.only.split(",")) if a.only else {"products", "search", "promo", "explorer", "popular", "off", "meta"}
+    steps = set(a.only.split(",")) if a.only else {"products", "search", "promo", "explorer", "brands", "popular", "off", "meta"}
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     load_cats(db)
     attr = load_attr(db)
@@ -201,13 +401,13 @@ def main():
         augment_products(a.out, attr, a.limit_products)
     if "search" in steps:
         rewrite_search(a.out, attr)
-    for name in ("promo", "explorer", "popular", "off", "meta"):
+    for name in ("promo", "explorer", "brands", "popular", "off", "meta"):
         if name in steps and name in STEPS:
             STEPS[name](db, a.out, attr)
     log.info("done in %.0fs", time.time() - t)
 
 
-STEPS = {"meta": step_meta, "promo": step_promo}
+STEPS = {"meta": step_meta, "promo": step_promo, "explorer": step_explorer, "brands": step_brands, "popular": step_popular}
 
 if __name__ == "__main__":
     main()

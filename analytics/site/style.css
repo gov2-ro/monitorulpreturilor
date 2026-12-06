@@ -189,3 +189,4 @@ td a{text-decoration-color:var(--axis)}
 .verdict.obisnuit{border:1px solid var(--axis);color:var(--ink-2)}
 .fl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .fl label{font-size:14px;display:inline-flex;gap:8px;align-items:center}
+td.n small{white-space:nowrap}

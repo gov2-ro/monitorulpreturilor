@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Produse populare · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, select, netColor, COPIED, esc, dataBox } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const P = await get("populare");
+  main.append(opener(`Cele mai răspândite produse sunt în <mark>${P.top[0][3]}</mark> rețele; comparăm 15 categorii de zi cu zi după prețul pe unitate.`,
+    `Popularitatea înseamnă câte rețele și câte magazine vând produsul. Nu avem date de vânzări. Date până la ${dmy(P.asof)}.`));
+  // 1. compare everyday categories
+  let e = section("Compară o categorie, pe rețele"); main.append(e);
+  const [cLab, cSel] = select("cat", P.cats.map((c, i) => [i, c.label]), "Categorie: ");
+  const take = h("p", { class: "take" }), plot = h("div", { class: "plot" }), foot = h("p", { class: "foot" }), tab = h("div");
+  const draw = () => {
+    const c = P.cats[+cSel.value], rows = Object.entries(c.nets).map(([n, v]) => ({ name: n, v: v.med, v2: v.p25, v3: v.p75, n: v.n, color: netColor(n), min: v, tip: [n, `mediana: ${fmt.d(v.med, 2)} lei/${c.base}`, `p25–p75: ${fmt.d(v.p25, 2)}–${fmt.d(v.p75, 2)}`, `n = ${v.n} produse`] })).sort((a, b) => a.v - b.v);
+    const lo = rows[0], hi = rows.at(-1), mx = Math.max(...rows.map((r) => r.v3));
+    take.textContent = `${c.label}: mediana cea mai mică este la ${lo.name} (${fmt.d(lo.v, 2)} lei/${c.base}), cea mai mare la ${hi.name} (${fmt.d(hi.v, 2)}).`;
+    plot.replaceChildren(); const w = Math.floor(plot.clientWidth || 300);
+    dotPlot(plot, w, { rows: rows.map((r) => ({ ...r, v2: r.v2 })), domain: [0, mx * 1.1], showN: true, fmtV: (v) => fmt.d(v, 2), tickFmt: (v) => fmt.d(v, v < 10 ? 1 : 0), label: c.label });
+    foot.textContent = `Punctul: mediana prețului pe ${c.base} al produselor din rețea; cercul: percentila 25 · n = produse din rețea cu preț și ambalaj cunoscut · ${c.n_products} produse în total, ${c.pl} de marcă proprie, ${c.ge5} în cel puțin 5 rețele · compară gamele fiecărei rețele, nu același produs.`;
+    tab.replaceChildren(table(rows, [["Rețea", (r) => r.name + (COPIED.includes(r.name) ? " *" : "")], ["Produse", (r) => fmt.n(r.n), "n"], ["p25", (r) => fmt.d(r.v2, 2), "n"], ["Mediană", (r) => fmt.d(r.v, 2), "n"], ["p75", (r) => fmt.d(r.v3, 2), "n"],
+      ["Cel mai ieftin", (r) => `<a href="produs.html#id=${r.min.min_id}">${esc(r.min.min_name)}</a><small>${fmt.d(r.min.min, 2)} lei/${c.base}</small>`, "n"]]));
+  };
+  cSel.onchange = draw; addEventListener("resize", () => { clearTimeout(draw._t); draw._t = setTimeout(draw, 150); });
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Preț pe unitate, produsele din fiecare rețea" }), take, h("div", { class: "ctl" }, [cLab]), plot, foot, h("details", {}, [h("summary", { text: "Vezi datele ca tabel" }), tab])]));
+  draw();
+  e.append(callout("Atenție:", "este o comparație între game de produse, nu între același produs. O rețea cu mai multe produse ieftine sau cu marcă proprie arată un preț mediu mai mic. Cel mai ieftin produs nu include prețurile sub 0,4 din mediana categoriei, care sunt de obicei erori de ambalaj. Ouăle sunt aproape toate marcă proprie, deci le comparăm aici pe categorie."));
+  // 2. popularity statistics per category
+  e = section("Statistici de popularitate pe categorii"); main.append(e);
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cât de răspândite sunt produsele fiecărei categorii" }),
+    h("p", { class: "take", text: `Categoria cu cele mai multe produse: ${P.stats[0][0]} (${fmt.n(P.stats[0][1])}).` }),
+    h("div", { class: "plot" }, table(P.stats, [["Categorie", (r) => esc(r[0])], ["Produse", (r) => fmt.n(r[1]), "n"], ["În ≥ 5 rețele", (r) => fmt.sh(r[2], 1), "n"], ["Marcă proprie", (r) => fmt.sh(r[3], 0), "n"], ["Magazine / produs", (r) => fmt.n(r[4]), "n"], ["Rețele / produs", (r) => fmt.d(r[5], 1), "n"]], { limit: 12 })),
+    h("p", { class: "foot", text: "Produse = produse cu preț activ în cel puțin o rețea (fără Selgros) · «magazine / produs» = media magazinelor care au produsul; în Penny, Lidl, Kaufland și Supeco numărul este umflat de prețurile copiate · categoria vine din sursă; «Altele» ascunde multe produse." })]));
+  // 3. top products
+  e = section("Cele mai răspândite produse"); main.append(e);
+  const tcols = [["Produs", (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}</small>`], ["Rețele", (r) => r[3], "n"], ["Magazine", (r) => fmt.n(r[4]), "n"], ["Preț", (r) => fmt.lei(r[5]), "n"], ["Pe unitate", (r) => (r[6] == null ? "–" : `${fmt.d(r[6], 2)}<small>lei/${r[7]}</small>`), "n"]];
+  const cats = Object.keys(P.top_by_cat), [tLab, tSel] = select("tc", [["", "Toate categoriile"], ...cats.map((c) => [c, c])], "Categorie: "), tb = h("div");
+  const dt = () => tb.replaceChildren(table(tSel.value ? P.top_by_cat[tSel.value] : P.top, tcols, { limit: 15 })); tSel.onchange = dt;
+  e.append(h("figure", { class: "cc" }, [h("h3", { text: "După numărul de rețele și de magazine" }), h("div", { class: "ctl" }, [tLab]), h("div", { class: "plot" }, tb),
+    h("p", { class: "foot", text: "Răspândire = numărul de rețele care vând produsul, apoi numărul de magazine · nu înseamnă vânzări · prețul este mediana prețurilor obișnuite din rețele · pe categorie arătăm primele 8 din categoriile cu cel puțin 20 de produse în mai multe rețele." })]));
+  dt();
+  main.append(dataBox());
+} catch (e) { fail(e); }
+</script></body></html>

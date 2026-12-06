@@ -110,7 +110,7 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["promotii.html", "Promoții reale"], ["explorator.html", "Explorator"], ["populare.html", "Produse populare"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
+const PAGES = [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["variabilitate.html", "Schimbări și promoții"], ["produse.html", "Produse"], ["promotii.html", "Promoții reale"], ["explorator.html", "Explorator"], ["populare.html", "Produse populare"], ["marci.html", "Mărci"], ["geografie.html", "Geografie"], ["disponibilitate.html", "Disponibilitate"], ["metodologie.html", "Metodă și date"]];
 export const META = {};
 export async function boot() {
   try { Object.assign(META, await get("meta")); } catch (e) { console.error(e); }
@@ -439,6 +439,7 @@ const BOX = {
   "promotii.html": ["Promoții reale: prețuri cu cel puțin 10 % sub prețul obișnuit al rețelei.", "Prețul actual față de mediana prețurilor obișnuite din ultimele 30 de zile, în aceeași rețea.", ["Mega nu marchează promoțiile; arătăm doar scăderile de preț.", TA, "Scăderile de peste 60 % sunt separate, pentru verificare.", "Arătăm cel mult 1.200 de promoții pe rețea, cele mai mari în lei."]],
   "explorator.html": ["Produsele după categorie, marcă, ambalaj și preț pe unitate.", "Filtre în pagină; prețul pe unitate vine din mărimea citită din nume.", ["Marca lipsește la Auchan și Penny.", "Prețul pe unitate apare doar cu încredere mare sau medie.", "Un cod poate avea ambalaje diferite."]],
   "populare.html": ["Produse și categorii cu cea mai mare răspândire și comparația pe prețul pe unitate.", "Popularitate = numărul de rețele și de magazine care vând produsul; nu avem date de vânzări.", ["Compară categorii, nu același produs: gama diferă de la o rețea la alta.", TA]],
+  "marci.html": ["Nivelul de preț al mărcilor și al mărcilor proprii, pe rețea.", "Același produs în mai multe rețele: prețul rețelei față de mediana rețelelor. Marca proprie față de mărci: mediana prețului pe kg sau litru în aceeași categorie.", ["Auchan și Penny nu trimit marca: pentru ele găsim marca proprie doar după numele produsului, deci ponderea lor este subestimată.", "Marca proprie față de mărci compară game diferite, nu același produs.", TA]],
   "metodologie.html": ["Metodele și calitatea datelor.", "Vezi secțiunile de mai sus.", [TA]],
 };
 export function dataBox(extra = {}) {

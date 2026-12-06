@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorator · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, section, table, select, esc, dataBox, packText } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const X = await get("explorator"), NM = X.nets;
+  main.append(opener(`Alege o categorie și filtrează <mark>${fmt.n(X.n)}</mark> de produse după marcă, ambalaj și preț pe unitate.`,
+    `Prețul pe kg, litru sau bucată apare când găsim mărimea ambalajului în nume. Ordonează după preț pe unitate, după diferența dintre rețele sau după răspândire. Date până la ${dmy(X.asof)}.`));
+  const sec = section("Explorator"); main.append(sec);
+  const [cLab, cSel] = select("cat", X.cats.map((c, i) => [i, `${c.name} (${fmt.n(c.n)})`]), "Categorie: ");
+  const [bLab, bSel] = select("base", [["", "orice unitate"], ["kg", "lei/kg"], ["l", "lei/l"], ["buc", "lei/buc"]], "Unitate: ");
+  const [sLab, sSel] = select("sort", [["br", "Răspândire (rețele)"], ["up", "Preț pe unitate, crescător"], ["gap", "Diferența dintre rețele"], ["name", "Nume"]], "Ordine: ");
+  const [nLab, nSel] = select("net", [["", "orice rețea"], ...NM.map((n, i) => [i, n])], "Se vinde la: ");
+  const [pLab, pSel] = select("pl", [["", "marcă proprie: toate"], ["1", "doar marcă proprie"], ["0", "fără marcă proprie"]], "");
+  const [subLab, subSel] = select("sub", [["", "toate subcategoriile"]], "Subcategorie: ");
+  const [brLab, brSel] = select("brand", [["", "toate mărcile"]], "Marcă: ");
+  const q = h("input", { type: "search", placeholder: "cuvânt din nume", "aria-label": "Caută în listă" });
+  const lo = h("input", { type: "number", step: "any", min: "0", placeholder: "min", "aria-label": "Preț pe unitate minim", style: "width:80px" }), hi = h("input", { type: "number", step: "any", min: "0", placeholder: "max", "aria-label": "Preț pe unitate maxim", style: "width:80px" });
+  const promo = h("input", { type: "checkbox" }), pr = h("label", {}, [promo, "la promoție acum"]);
+  const noamb = h("input", { type: "checkbox", checked: "" }), na = h("label", {}, [noamb, "fără ambalaje nesigure"]);
+  const take = h("p", { class: "take", "aria-live": "polite" }), body = h("div");
+  let rows = [];
+  const norm = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const load = async () => {
+    take.textContent = "Se încarcă…";
+    const c = X.cats[+cSel.value];
+    rows = (await Promise.all(c.files.map((f) => get(f.replace(/\.json$/, ""))))).flat();
+    const subs = [...new Set(rows.map((r) => r[12]))].sort((a, b) => a.localeCompare(b, "ro"));
+    subSel.replaceChildren(...[["", "toate subcategoriile"], ...subs.map((s) => [s, s])].map(([v, t]) => h("option", { value: v, text: t })));
+    const bc = {}; rows.forEach((r) => { if (r[2]) bc[r[2]] = (bc[r[2]] || 0) + 1; });
+    brSel.replaceChildren(...[["", "toate mărcile"], ...Object.entries(bc).sort((a, b) => b[1] - a[1]).slice(0, 150).map(([b, n]) => [b, `${b} (${n})`])].map(([v, t]) => h("option", { value: v, text: t })));
+    draw();
+  };
+  const cols = [["Produs", (r) => `<a href="produs.html#id=${r[0]}">${esc(r[1])}</a><small>${esc([r[2], r[12]].filter(Boolean).join(" · "))}${r[3] & 1 ? " · marcă proprie" : ""}${r[3] & 4 ? " · ambalaje posibil diferite" : ""}</small>`],
+    ["Preț", (r) => fmt.lei(r[4]), "n"], ["Pe unitate", (r) => r[5] == null ? "–" : `${fmt.d(r[5], 2)}<small>lei/${r[6]} · ${packText(r[7], r[6], 1)}</small>`, "n"],
+    ["Rețele", (r) => r[8], "n"], ["Diferență", (r) => r[11] == null ? "–" : "+" + r[11] + " %", "n"]];
+  const draw = () => {
+    const nt = q.value.trim() ? norm(q.value).split(/\s+/) : [], bit = nSel.value === "" ? 0 : 1 << +nSel.value, a = lo.value === "" ? null : +lo.value, b = hi.value === "" ? null : +hi.value;
+    let out = rows.filter((r) => (!subSel.value || r[12] === subSel.value) && (!brSel.value || r[2] === brSel.value) && (!pSel.value || (r[3] & 1) === +pSel.value) && (!bit || r[10] & bit) && (!promo.checked || r[3] & 2) && (!noamb.checked || !(r[3] & 4))
+      && (!bSel.value || r[6] === bSel.value) && (a == null || (r[5] != null && r[5] >= a)) && (b == null || (r[5] != null && r[5] <= b)) && nt.every((t) => norm(r[1]).includes(t)));
+    const k = sSel.value, cmp = { up: (x, y) => (x[5] ?? 1e9) - (y[5] ?? 1e9), gap: (x, y) => (y[11] ?? -1) - (x[11] ?? -1), br: (x, y) => y[8] - x[8] || y[9] - x[9], name: (x, y) => x[1].localeCompare(y[1], "ro") }[k];
+    out = out.sort(cmp);
+    const withUP = out.filter((r) => r[5] != null).length;
+    take.textContent = `${fmt.n(out.length)} produse; ${fmt.n(withUP)} au preț pe unitate (${out.length ? fmt.sh(withUP / out.length) : "–"}).`;
+    body.replaceChildren(out.length ? table(out.slice(0, 300), cols, { limit: 25 }) : h("p", { class: "foot", text: "Niciun produs pentru filtrele alese." }));
+  };
+  for (const e of [subSel, brSel, pSel, nSel, bSel, sSel, promo, noamb]) e.onchange = draw;
+  for (const e of [q, lo, hi]) e.oninput = () => { clearTimeout(e._t); e._t = setTimeout(draw, 150); };
+  cSel.onchange = load;
+  sec.append(h("figure", { class: "cc" }, [h("h3", { text: "Filtre" }), h("div", { class: "ctl fl" }, [cLab, subLab, brLab]), h("div", { class: "ctl fl" }, [nLab, pLab, bLab, h("label", { class: "sel" }, ["Lei pe unitate: ", lo, " – ", hi])]),
+    h("div", { class: "ctl fl" }, [sLab, pr, na, h("label", { class: "sel search" }, [q])]), take, h("div", { class: "plot" }, body),
+    h("p", { class: "foot", text: "Prețul = mediana prețurilor obișnuite din rețelele care vând produsul (fără promoții). Diferență = cel mai scump / cel mai ieftin preț obișnuit între rețele, pentru produsele din cel puțin două rețele. «La promoție acum» = promoție reală, după regulile din pagina Promoții reale. Prețul pe unitate apare doar cu mărimea citită din nume, cu încredere mare sau medie. Arătăm primele 300 de rezultate. Categoria vine din sursă; categoriile rețelelor au peste 2.500 de nume și nu sunt folosite." })]));
+  await load();
+  main.append(dataBox());
+} catch (e) { fail(e); }
+</script></body></html>
