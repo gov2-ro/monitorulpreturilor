@@ -142,3 +142,20 @@ Dry run by default; `--apply` writes. It commits per id window and stops if free
 ```
 
 Space: the merge adds about 4 GB (13.8M rows at ~290 B/row with the indexes) plus a WAL of at most a few hundred MB per batch.
+
+## Result (2026-12-05 22:06 → 2026-12-06 00:45; verified 02:29)
+
+Merged copy: `/Volumes/DCx2/tmp/prices-full-merge.db` (18,770,460,672 B, WAL checkpointed). Log: `/Volumes/DCx2/tmp/merge-2026-12-05.log`.
+
+| Check | Result |
+|---|---|
+| `quick_check` | ok |
+| `prices` rows | 67,399,765 = 53,626,542 + 13,773,223 (13,766,930 dump + 6,293 archive) |
+| `prices` ids / non-ISO `price_date` | 2,740 … 1,107,027,046 / 0 |
+| max `fetched_at` / `last_checked_at` | 2026-12-05T00:00:50 = VPS |
+| VPS keys missing / archive keys missing | 0 / 0 |
+| `gas_prices` | 467,426 rows = VPS, 0 keys missing |
+| `prices_current` | 18,317,843 = VPS, 0 rows differ (no local-only pairs existed) |
+| `price_daily_min` / `stores` / `products` / `runs` | 12,933 / 4,238 / 111,004 / 3,724 |
+
+Next (waits for the owner): copy to geana as `prices.db.merged-2026-12-05`, compare sha256, rename (keep the old file), then delete the two scratch DBs.
