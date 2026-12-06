@@ -149,7 +149,7 @@ def build_cost(db, meta):
     widx = {d: i for i, d in enumerate(weeks)}
     rows = db.execute(
         """SELECT b.day, b.network_id, p.categ_id, SUM(ln(b.p_med / a.p_med)), COUNT(*)
-           FROM nd a JOIN net_day b ON b.product_id = a.product_id AND b.network_id = a.network_id
+           FROM nd a JOIN nd b ON b.product_id = a.product_id AND b.network_id = a.network_id
                 AND b.day = a.day + 7
            JOIN products_dim p ON p.product_id = a.product_id
            WHERE b.p_med / a.p_med BETWEEN ? AND ?

@@ -4,6 +4,15 @@
 
 ## General
 
+### 2026-12-06 — Analytics final run on the merged full history; chain-index bug fixed
+- **Done:** ran `analytics/build_panel.py` on `/Volumes/DCx2/tmp/prices-full-merge.db` (67.4M price rows, verified by mp-local-0512), then `fetch_official_cpi.py --db data/analytics.db` and `build_json.py`. Time: 02:39–03:22 (about 40 min). `data/analytics.db` is 1.7 GB. All six pages render with no console errors.
+- **Hard:** the first output showed the chained index falling 2–5 % a month (about −20 % since May). Cause: `build_json.build_cost` divided the all-postings median of week t (`net_day.p_med`, promos included) by the regular-price median of week t−1 (`nd`). Promo prices are lower, so every weekly step leaned down. This bug came in with v1.3. Fix: join `nd` on both sides (one word). After the fix, the chain matches the monthly fixed panel (+0.0 to +0.4 % a month) and a direct comparison against the base week (+0.9 % from 2026-04-27 to the end of November).
+- **Measured:**
+  - Levels (geometric mean, median), cheapest first: Penny 91.1 (96.7), Supeco 94.9 (97.7), Cora 95.0 (96.4), Auchan 98.1 (100.0), Profi 98.4 (100.4), Lidl 99.3 (100.0), Kaufland 100.6 (100.0), Carrefour 103.2 (101.6), Mega 104.6 (103.3).
+  - Pantry basket on 7 common items: Cora 67.71, then Supeco, Penny, Kaufland, Lidl, Auchan, Carrefour and Mega, with Profi last at 84.31 lei/week.
+  - Our index moves less than HICP food (CP01, −1.0 to +0.6 %), because it uses only regular shelf prices of products listed in several networks.
+- **Decided:** I ran the build myself as a background shell job. It is plain Python and needed no agent quota.
+
 ### 2026-12-06 — Full-history DB topped up from the VPS (merged + verified on a copy)
 - **Done:** restored the VPS dump of 2026-12-05 and the 7 retention archive files (20261120T1542) to scratch DBs on DCx2. Merged both into a copy of the local full DB with the new `merge_vps_snapshot.py`. Verified the result. The swap onto geana waits for the owner.
 - **Measured:** local full DB before: 53,626,542 `prices` rows, ids to 1,010,201,522 (= the last VPS id fetched 2026-10-28, so one id sequence). Dump: 23,541,576 rows, 15,601,564 with a new id, of which 1,834,634 match an existing local key. Archive: 3,495,995 rows with a new id, 1,849,840 of them deleted from the VPS. After: **67,399,765 rows (+13,773,223: 13,766,930 dump + 6,293 archive)**, gas 467,426, `prices_current` 18,317,843 (= VPS, 0 diffs), `price_daily_min` 12,933. `quick_check` ok; 0 VPS or archive keys missing; 0 non-ISO `price_date`. Times: restore 17 min; copy 8 min; merge 2 h 40 min; verify 1 h 44 min (USB 2).
