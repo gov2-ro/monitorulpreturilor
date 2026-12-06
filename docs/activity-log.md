@@ -4,6 +4,52 @@
 
 ## General
 
+### 2026-12-05 — Local analytics v1 built on the VPS restore (prototype)
+- **Done:** `analytics/build_panel.py` (stage, postings, weekly network panel), `analytics/build_json.py` (6 JSON files + `sanity.txt`), `analytics/site/` (6 pages, Observable Plot, Romanian copy), `docs/analytics-methods.md`. Source: VPS restore only. The full merge DB is not yet run.
+- **Measured (full prototype run):**
+  - Stage (one sequential read of `prices` 23.5 M rows and `prices_current` 18.3 M rows, into `data/analytics_stage.db`, 1.8 GB): 542 s. Postings merge: 200 s. Weekly panel: 1,078 s. Total about 21 min. `build_json.py`: 45 s.
+  - `data/analytics.db` is 979 MB: 27.6 M postings (33.3 M before collapse), 1.72 M `net_day` rows (weekly), 22,865 panel products.
+  - `--limit-products 500`: 128 s with a reused stage (60 s of it is the filtered scan).
+  - Lost changes (fact 6): 189,298 of 18.3 M current rows (1.03 %). 8,981 other mismatches. 10.0 M pairs have no history row (the 45-day retention removed it), so only `prices_current` gives them a posting.
+  - Fact 3, share of rows that use `fetched_at`: LIDL 24.1 %, PENNY 27.5 %, SUPECO 39.2 %, KAUFLAND 9.9 %; all other networks 0 %.
+- **Hard:**
+  - Stale HICP: `official_cpi` ends at 2026-07, so the HICP check covers May to July only.
+  - Penny and Lidl fall in class C and B on product spread (64 % and 67 % within 1 %), not A as on 2026-06-22. The store distribution is still tight (p5-p95 99.5-100.2).
+  - Pure Python panel pass is slow (18 min). No numpy in the project venv.
+- **Decided:**
+  - Weekly (Monday) grain for `net_day`; daily would be about 20 M rows.
+  - Postings keep all products (not only panel); size is under the 1.2 GB limit.
+  - Weekly relatives outside 0.5-2.0 are dropped from the chained index.
+  - Stage DB is deleted after the run; `--reuse-stage` skips the slow read.
+- **v1.1 (same day, after review):**
+  - Penny diagnosis (last 4 weeks, `prices_current` of the restore): 531 of 3,137 Penny pairs have a ratio < 0.6 (1,178 < 0.8, 205 < 0.5). In the low group 84.5 % of pairs carry a promo flag (control of 50 normal pairs: 18.6 %). The median `price_date` age is 210 d (65 % older than 90 d) against 147 d (52 %) in the control, and the median `last_changed_at` age is 198 d against 62 d. In 85 % of low pairs at least 95 % of the Penny stores have the identical price (control 62 %). Only 4 % of Penny stores in the low pairs have more than one posting (control 39 %). Cause: frozen old promo prices that never refresh (zombie promos), not a unit or sentinel artefact alone.
+  - Rule B (0.5-2.0 x cross-network median on network `p_med`) dropped 18,311 of 1.72 M cells (Penny 4,560 of 61,104, 7.5 %). New Penny level 83.7 (median ratio 90.7), was 80.9. Other levels: Supeco 94.8, Cora 95.4, Profi 97.2, Auchan 97.7, Lidl 99.1, Kaufland 100.8, Carrefour 103.0, Mega 105.6. Penny stays low because the frozen promos sit inside the band.
+  - Baskets now use network `p_med`, unscaled, and weekly: Pantry 71-77 lei/week, no jump above 15 %. Ranking on common items: Cora 67.7, Supeco 70.6, Penny 72.6, Kaufland 76.0, Lidl 77.3, Auchan 77.8, Carrefour 78.4, Profi 82.5, Mega 83.8 (7 of 11 items common). Spearman against the old April `camara.json`: -0.18 (the file is stale).
+  - HICP refreshed in `data/analytics.db` only (`fetch_official_cpi.py --db`), now to 2026-10. Our chain MoM Aug-Oct 0.0/0.0/+0.1 against CP01 -1.0/+0.1/+0.6: same order of size, flat, because the restore lacks history.
+  - Chain index: 3 low-coverage weeks (< 2,000 matched products) drawn grey. Duplicate category names and the footer label fixed.
+- **Decided (v1.1):** rule B runs in `build_json.py` (temp table), so `build_panel.py` was not rerun. Proposed v1.2: drop promo postings whose last change is older than 90 days. Not done; it needs the owner's yes.
+- **v1.2 (zombie-promo rule):** a promo posting is valid at most 60 days (`build_panel.py --promo-max-days`, default 60). It applies where postings become `net_day`, `store_rel` and `prod_net_cv`. `postings` stays raw. Rerun on the restore (stage rebuilt, total 29 min), `build_json.py`, then `fetch_official_cpi.py --db data/analytics.db`.
+  - Promo postings cut (share of all postings / share of promo postings): Cora 11.7 % / 67 %, Penny 4.4 % / 10.9 %, Carrefour 3.8 % / 17.1 %, Profi 2.9 % / 13.3 %, Auchan 2.3 % / 10.3 %, Kaufland 0.6 % / 3.5 %, Supeco 0.2 % / 1.0 %, Lidl 0.05 % / 0.3 %, Mega 0 (no promo flag).
+  - New levels, gm (median): Penny 86.5 (92.6), Supeco 94.4 (97.6), Cora 95.4 (96.8), Auchan 97.5 (100.0), Profi 98.5 (100.0), Lidl 98.6 (100.0), Kaufland 100.5 (100.0), Carrefour 103.0 (101.5), Mega 105.3 (103.9). Basket ranking and costs are unchanged (no basket item hit a zombie promo).
+  - Penny still has 30.5 % of pairs below 0.8 (was 37.6 %), 11.7 % below 0.6. The rule is not enough for Penny. Cora loses two thirds of its promo postings, so Cora promos run long or the flag does not clear.
+- **v1.3 (regular prices):** after v1.2, 79 % of the remaining low Penny pairs carry a live promo flag (control 3 %). Decision: network comparisons use regular prices (`p_med_reg`, `n_reg` added to `net_day`). Promo analysis stays on the variability page. Tested with `--limit-products 500` into `data/analytics_test.db` (no full rebuild; the final run uses the merged DB). Sample Penny level on regular prices: 90.6 (median 97.6).
+
+### 2026-12-05 — Local analytics: data semantics measured, Sonnet brief written
+- **Done:** Measured on the VPS restore (`/Volumes/DCx2/tmp/prices-vps-2026-12-05.db`, read-only). Wrote `docs/briefs/2026-12-05-local-analytics.md` for a fresh analytics tool in `analytics/` (cost over time, networks, stores, variability). Added two backlog defects.
+- **Measured:**
+  - Products with a current price: 93,145. In one network only: 69,211. In ≥ 2 networks: 23,930. In ≥ 5: 6,054. In all 10: 96.
+  - `prices` holds changes only (`db.insert_price`). `prices.last_checked_at = fetched_at` in 99.7 % of rows.
+  - Lag `fetched_at − price_date`: p90 = 1 d for most networks, 127 d for LIDL (15 % > 7 d), and 9 % > 7 d for PENNY and SUPECO.
+  - Lost changes (same `price_date`, new price): 1.6 %.
+  - The VPS restore holds 0 rows with a `DD.MM.YYYY` date.
+  - A full scan of `prices_current` on DCx2 takes 2 min 51 s. 8 products by index take 85 s.
+- **Hard:** propagated copies share `fetched_at` with real rows (one `fetched_at` per API response), so no signature separates them.
+- **Decided:**
+  - The new tool is fresh, not part of `generate_site.py`: the owner allowed it, and the old build takes 57 min and averages all of history.
+  - A posting starts at `price_date` if the lag is ≤ 3 d, else at `fetched_at`. This puts the stale LIDL dates and the 2026-10-30 re-inserted rows on the day they were observed. Cost: a real change that the fetch saw late is dated late.
+  - v1 compares the same `product_id` only. Name and pack matching come later.
+  - The site stays local until the owner approves a publish route.
+
 ### 2026-11-20 — 45-day retention job (`retention.py`), change-based sentinel propagation, server on `main`
 - **Branch:** the server now runs `main`. `phase0-restore-publishing` had origin/main merged in (a docs-only conflict in this file, resolved by keeping both sides), main was fast-forwarded to it, and both were pushed. `data/gas_checkpoint.json` and `data/prices_ci.db` are runtime or server-local and are tracked in git, so they are marked `git update-index --skip-worktree` instead of being committed.
 - **`db.propagate_network_prices`:** this function had a hidden bug. Its `INSERT OR IGNORE` keyed on product×store×price_date re-created every row a retention delete removed (price_date stays old for stable prices). About 3.5M Apr–Aug rows came back on 10-30. It now writes history only when the target's `prices_current` is missing or differs in price/promo. Tests: `tests/test_propagate.py`.

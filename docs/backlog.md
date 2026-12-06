@@ -73,9 +73,21 @@ Health check was GREEN but the pipeline had no durability safety net. Found: `da
 
 ---
 
+- [ ] Waits for owner: **disk approval for the analytics final run** (2026-12-06) — the run writes up to ~9 GB temporarily to the Mac disk (22 GB free; ~2 GB stays as `data/analytics.db`). Asked through Zeus-0512 at night; also blocked by the Zeus HALT (quota 95 %).
+- [ ] Waits for owner: **publish route for `analytics/site/`** (2026-12-06) — local-only now. Option: commit the small JSON files so the VPS build copies them.
+- [ ] **Analytics: final run on `prices-full-merge.db`** after "merge verified" (`analytics/build_panel.py --db ...`, then `build_json.py`). Check `data/analytics.db` stays below 2 GB (prototype 979 MB).
+- [ ] **Analytics: speed up the weekly panel pass** (18 min for 22.9 k products, pure Python). Options: numpy in an analytics-only venv, or process by product shards in parallel.
+- [ ] **Analytics: Penny still low after the 60-day promo rule** (30.5 % of pairs below 0.8). Diagnose the remaining low pairs (non-promo frozen prices? copied sentinel prices?). Check why 67 % of Cora promo postings last over 60 days.
+- [ ] **Analytics: run `fetch_official_cpi.py --db data/analytics.db`** after each `build_panel.py` run (done for the prototype; HICP to 2026-10).
+- [ ] **Analytics: Mega has no promo flag** (promo share 0 %). Check the Mega parser or accept it as a source limit.
+- [ ] **Analytics: re-check tier A/B/C** (Penny 64 %, Lidl 67 % within 1 %) against propagated copies; thresholds may need a store-weighted spread.
+- [ ] **Analytics: category names** repeat ("Altele"); map to a parent category for the top-12 lists.
+
 ## Retail
 
 ### Bugs / Known Issues
+- [ ] **History loses a price change when `price_date` does not change** (2026-12-05) — `db.insert_price` (`db.py:440`) writes `ON CONFLICT(product_id, store_id, price_date) DO UPDATE SET last_checked_at`, so the new price goes only to `prices_current`, and `prices` keeps the old price. Sample (8 basket products, VPS restore 2026-12-05): 471 of 29,922 current rows (1.6 %) differ from the history row with the same `price_date`. Fix option: on conflict, also update `price`/`promo`, or key history on `fetched_at`. Analytics work around it (`docs/briefs/2026-12-05-local-analytics.md`, fact 6).
+- [ ] **Propagated sentinel copies cannot be told apart from real observations** (2026-12-05) — all stores of one API response share one `fetched_at`, so a copy and a real row look the same. Store-level dispersion for Tier-A networks is understated. Fix option: a `source` column (`api` / `propagated`) in `prices` and `prices_current`.
 - [ ] **Upstream price endpoint 500s on any priced product (outage since ~2026-11-06 13:00 UTC)** — `GetStoresForProductsByLatLon` returns 500 (`AutoMapperMappingException … List<Product>`) for every request that includes a product with price data in the buffer, e.g. single IDs at Bucharest/Cluj/Timișoara incl. all 38 basket products; products with no prices in the area still return 200 (0 prices). Not a per-record poison: bisecting to single IDs recovers nothing (tested, reverted). Retail ingest was ~500k prices/h until 13:00 UTC, 0 since 14:00 (`runs.records_written`). `ANCHOR_ABORT_AFTER` breaker keeps slices moving. TODO: re-probe daily (`csvprodids=1010376` at lat=44.4346 lon=26.0139 buffer=1250); once 200s return, run `python fetch_prices.py --fresh` to catch up; if it persists, report upstream. Audit `retail_ingest` check will go RED.
 
 - [ ] **VPS `prices.db` retention is manual** (2026-10-29) — the slim DB keeps 60 days of `prices` + `price_daily_min` rollup; nothing prunes older rows automatically, so it will grow back (~275k rows/day). Add a retention step (delete `prices` older than 60 days *after* `price_daily_min` is current, then incremental VACUUM or rebuild-by-copy) and watch `/` free space (alert before 90%). The old `.dump | gzip` weekly `backup_db.sh` needs ≥4 GB free and writes to the same partition — consider dropping it in favour of the local mirror (`scripts/sync_from_vps.sh`).
@@ -106,6 +118,7 @@ Health check was GREEN but the pipeline had no durability safety net. Found: `da
 
 ### Todo
 
+- [ ] **Local analytics v1 (full history, fresh site in `analytics/`)** (2026-12-05) — brief ready: `docs/briefs/2026-12-05-local-analytics.md`. Waits for a Sonnet session, and for mp-local-0512's "merge verified" before the final run.
 - [ ] **Verify the per-slice setup-cost fix (2026-10-07)** — `grep -a "Setup:" data/logs/fetch-prices.log | tail`: expect one `Setup: ~270s (resumed slice)` (legacy checkpoint computes the anchor order once), then `Setup: <30s (resumed slice)`, and ~48 slices/day in `runs` instead of 24. If the first-header-to-first-header gap is still ~1h, something else in setup is slow (candidates: `_cluster_anchors`, `_load_checkpoint` of the ~50k-key done set).
 - [ ] **Weekly full scan turns the audit RED for ~1.5–3 days every week** (2026-10-07) — the full scan disables sentinel mode, so Tier-A networks (PENNY/LIDL/KAUFLAND/SUPECO) get no daily refresh while ~176k batches run; PENNY was 77/77 "starved" at the 2026-10-07 06:06 audit. Design call: keep sentinel propagation on for not-yet-reached anchors during a full scan, or have the audit discount an active full scan (checkpoint `full_scan: true`, `status: in_progress`). Revisit once the setup-cost fix has shortened the scan.
 - [ ] **Latent: empty `weekly_tier_ids` makes every resumed slice rerun `_build_weekly_product_tier`** (2026-10-07) — `fetch_prices.py` checks `cp.get("weekly_tier_ids")` (falsy for `[]`) where the store tier correctly uses `is not None`. Harmless today (52,580 IDs) but on a cold start/empty tier it is another whole-table pass over `prices_current` per slice. One-word fix: `is not None`.

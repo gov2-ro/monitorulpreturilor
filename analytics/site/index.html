@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prețuri, analiză locală</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Cum se mișcă prețurile</h1>
+<p class="lead">Analiză pe istoricul local al prețurilor din rețelele de magazine. Comparăm doar produse cu același cod. Datele vin de la monitorulpreturilor.info.</p>
+<div class="grid" id="kpi"></div>
+<h2>Indicele de preț, toate rețelele</h2>
+<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
+<div class="grid">
+<div class="card"><a href="cost.html"><h3>Cost în timp</h3><span class="k">Indice înlănțuit, coșuri, comparație cu IAPC.</span></a></div>
+<div class="card"><a href="retele.html"><h3>Diferențe între rețele</h3><span class="k">Nivelul de preț al fiecărei rețele pe produse comune.</span></a></div>
+<div class="card"><a href="magazine.html"><h3>Diferențe între magazine</h3><span class="k">Cât variază prețul între magazinele aceleiași rețele.</span></a></div>
+<div class="card"><a href="variabilitate.html"><h3>Variabilitate</h3><span class="k">Cât de des se schimbă prețurile, promoții, produse volatile.</span></a></div>
+<div class="card"><a href="metodologie.html"><h3>Metodologie</h3><span class="k">Metode și calitatea datelor.</span></a></div>
+</div>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const [cost, q, mag] = await Promise.all([get("cost"), get("calitate"), get("magazine")]);
+const all = cost.series[0]; const w = cost.weeks.map(date);
+const pts = all.v.map((v,i)=>({d:w[i],v,n:all.n[i],low:all.low[i]})).filter(x=>x.v!=null);
+const last = pts[pts.length-1], first = pts[0];
+const kp = (k,v)=>`<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+document.getElementById("kpi").innerHTML =
+ kp("Indice la zi (baza 100)", fmt.d(last.v)) + kp("Săptămâni comparabile", fmt.n(pts.length)) +
+ kp("Perechi produs-magazin", fmt.n(q.counters.cur_rows)) + kp("Magazine (cu cel puțin un preț)", fmt.n(mag.n_stores));
+put("c1", Plot.plot({width:W(), height:300, y:{grid:true, label:"indice"}, x:{label:null},
+ marks:[Plot.lineY(pts,{x:"d",y:"v",stroke:"currentColor"}), Plot.dot(pts,{x:"d",y:"v",r:3,stroke:d=>d.low?"#999":"currentColor",fill:d=>d.low?"none":"currentColor",tip:true})]}));
+cap("k1", `Bază 100 la ${first.d.toISOString().slice(0,10)}. Punctele goale (gri) au sub 2.000 de produse comune: istoricul lipsește în sursa curentă. Produse comune în fiecare pereche de săptămâni: ${fmt.n(Math.min(...pts.map(p=>p.n)))}–${fmt.n(Math.max(...pts.map(p=>p.n)))}.`);
+
+} catch (e) { fail(e); } })();
+</script></body></html>

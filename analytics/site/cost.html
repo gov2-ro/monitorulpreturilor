@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cost în timp</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Cost în timp</h1>
+<p class="lead">Indicele măsoară schimbarea prețului pe produse prezente în ambele săptămâni. Fiecare serie are baza 100 în prima săptămână comparabilă.</p>
+<p class="cap">Indicii și coșurile folosesc prețurile obișnuite (fără promoții). Promoțiile sunt pe pagina <a href="variabilitate.html">Variabilitate</a>.</p>
+<div class="ctl"><label>Serie: <select id="sel"></select></label></div>
+<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
+<h2>Rețele, comparate</h2>
+<figure><div class="chart" id="c2"></div><figcaption id="k2"></figcaption></figure>
+<h2>Panou fix lunar și IAPC</h2>
+<p class="lead">Panoul fix conține doar produsele prezente în fiecare lună. Comparăm doar ritmul lunar, nu nivelul.</p>
+<div class="tw" id="t3"></div><p class="cap" id="k3"></p>
+<h2>Coșuri</h2>
+<div id="baskets"></div>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const c = await get("cost"); const w = c.weeks.map(date);
+const sel = document.getElementById("sel");
+for (const s of c.series) sel.add(new Option(s.name + (s.kind==="category"?" (categorie)":""), s.id));
+const draw = () => {
+  const s = c.series.find(x=>x.id===sel.value);
+  const pts = s.v.map((v,i)=>({d:w[i],v,n:s.n[i],low:s.low[i]})).filter(x=>x.v!=null);
+  const thr = s.kind==="all" ? c.low_n.all : c.low_n.sub;
+  put("c1", Plot.plot({width:W(),height:300,y:{grid:true,label:"indice"},x:{label:null},
+    marks:[Plot.lineY(pts,{x:"d",y:"v",stroke:"#999",strokeOpacity:.6}),Plot.dot(pts,{x:"d",y:"v",r:3,stroke:d=>d.low?"#999":"currentColor",fill:d=>d.low?"none":"currentColor",tip:true,title:d=>fmt.d(d.v)+" (n="+fmt.n(d.n)+(d.low?", acoperire redusă":"")+")"})]}));
+  const ns = pts.map(p=>p.n);
+  cap("k1", pts.length ? `n = ${fmt.n(Math.min(...ns))}–${fmt.n(Math.max(...ns))} produse comune pe săptămână; ${pts.length} săptămâni. Punctele goale, gri, au sub ${fmt.n(thr)} produse comune (${pts.filter(p=>p.low).length} săptămâni): acolo istoricul lipsește în sursa curentă, deci nu le citiți ca schimbări reale.` : "Acoperire insuficientă.");
+};
+sel.onchange = draw; draw();
+const nets = c.series.filter(s=>s.kind==="network");
+const pts = nets.flatMap(s=>s.v.map((v,i)=>({d:w[i],v,name:s.name})).filter(x=>x.v!=null));
+put("c2", Plot.plot({width:W(),height:340,y:{grid:true,label:"indice"},x:{label:null},
+  color:{domain:nets.map(s=>s.name),range:nets.map(s=>netColor(s.name)),legend:true},
+  marks:[Plot.lineY(pts,{x:"d",y:"v",stroke:"name"}),Plot.dot(pts,{x:"d",y:"v",stroke:"name",r:1.5,tip:true})]}));
+cap("k2", "Fiecare rețea are propria bază 100; seriile nu arată care rețea e mai ieftină (vezi pagina Rețele).");
+const fx = c.fixed_panel, cm = c.chain_monthly, h1 = Object.fromEntries((c.hicp.CP01||[]).map(r=>[r.period,r.mom])), h0 = Object.fromEntries((c.hicp.CP00||[]).map(r=>[r.period,r.mom]));
+const ms = Object.keys(cm).sort();
+const rows = ms.map((m,i)=>{ const fi = fx.months.indexOf(m);
+  return {m, chain: i? (cm[m]/cm[ms[i-1]]-1)*100 : null, fixed: fi>0 ? (fx.index[fi]/fx.index[fi-1]-1)*100 : null, cp01:h1[m], cp00:h0[m]}; });
+put("t3", table(rows,[["Luna",r=>r.m],["Indice înlănțuit, variație lunară",r=>fmt.s(r.chain,2)],["Panou fix, variație lunară",r=>fmt.s(r.fixed,2)],["IAPC alimente (CP01)",r=>fmt.s(r.cp01,2)],["IAPC total (CP00)",r=>fmt.s(r.cp00,2)]]));
+cap("k3", `Panou fix: ${fmt.n(fx.n_items)} perechi produs-rețea, luni ${fx.months[0]}–${fx.months.at(-1)}. Luna curentă poate fi incompletă. IAPC: Eurostat.`);
+const bx = document.getElementById("baskets");
+for (const b of c.baskets) {
+  const d = document.createElement("div");
+  d.innerHTML = `<h3>${b.name}</h3><div class="chart" id="b-${b.id}"></div><p class="cap" id="bk-${b.id}"></p><div id="bt-${b.id}"></div>`;
+  bx.appendChild(d);
+  const pts = b.series.map(r=>({d:date(r[0]),v:r[1],cov:r[2]}));
+  const jd = new Set(b.jumps.map(j=>j.date));
+  if (pts.length) put("b-"+b.id, Plot.plot({width:W(),height:220,y:{grid:true,label:"lei / săptămână"},x:{label:null},marks:[Plot.lineY(pts,{x:"d",y:"v"}),Plot.dot(pts,{x:"d",y:"v",r:2.5,stroke:p=>jd.has(p.d.toISOString().slice(0,10))?"#d62728":"currentColor",fill:p=>jd.has(p.d.toISOString().slice(0,10))?"#d62728":"currentColor",tip:true})]}));
+  cap("bk-"+b.id, pts.length ? `Cel mai ieftin preț median de rețea pe articol, doar săptămâni cu toate cele ${b.items_total} articole (preț reportat cel mult 14 zile). Săptămâni: ${pts.length}. Salturi de peste 15% între săptămâni (roșu): ${b.jumps.length}.` : "Nicio săptămână cu toate articolele.");
+  put("bt-"+b.id, table(b.per_network_latest,[["Rețea (la "+b.as_of+")",r=>r.network],["Cost / săptămână, articole comune (lei)",r=>fmt.d(r.cost_week,2)],["Articole comune",r=>r.items_common+" / "+r.items_total],["Articole găsite",r=>r.items_found+" / "+r.items_total]]));
+  const un = document.createElement("p"); un.className="cap";
+  un.textContent = `Clasamentul compară rețelele doar pe cele ${b.common_items} articole pe care le au toate rețelele clasate.` + (b.unranked.length ? " Neclasate (prea puține articole): "+b.unranked.map(u=>u.network+" ("+u.items_found+")").join(", ")+"." : "");
+  document.getElementById("bt-"+b.id).appendChild(un);
+}
+
+} catch (e) { fail(e); } })();
+</script></body></html>

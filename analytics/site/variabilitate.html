@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Variabilitatea prețurilor</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Variabilitatea prețurilor</h1>
+<p class="lead">Cât de des se schimbă un preț, în ce sens și cu cât. Promoția este un indicator al rețelei; nu avem prețul vechi.</p>
+<h2>Frecvența schimbărilor</h2>
+<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
+<h2>Creșteri și scăderi</h2>
+<figure><div class="chart" id="c2"></div><figcaption id="k2"></figcaption></figure>
+<h2>Mărimea schimbărilor</h2>
+<figure><div class="chart" id="c3"></div><figcaption id="k3"></figcaption></figure>
+<h2>Promoții</h2>
+<figure><div class="chart" id="c4"></div><figcaption id="k4"></figcaption></figure>
+<div class="tw" id="t4"></div>
+<h2>Dispersia prețurilor între magazinele unei rețele</h2>
+<figure><div class="chart" id="c5"></div><figcaption id="k5"></figcaption></figure>
+<h2>Categorii</h2><div class="tw" id="t6"></div>
+<h2>Cele mai volatile 50 de produse</h2><div class="tw" id="t7"></div><p class="cap" id="k7"></p>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const v = await get("variabilitate");
+const pn = v.per_network, dom = pn.map(x=>x.name);
+const hbar = (id, data, x, label, extra={}) => put(id, Plot.plot({width:W(),height:40+data.length*28,marginLeft:80,x:{grid:true,label,...extra},y:{label:null,domain:dom},
+  marks:[Plot.barX(data,{y:"name",x,fill:d=>netColor(d.name),tip:true}),Plot.ruleX([0])]}));
+hbar("c1", pn, "changes_per_30d", "schimbări de preț pe produs-magazin / 30 zile");
+cap("k1", "Pe produs-magazin, în toată perioada. Fără trecerile în și din promoție. n = " + pn.map(x=>x.name+" "+fmt.n(x.n_changes)).join(", ") + " schimbări.");
+hbar("c2", pn, "up_share", "ponderea creșterilor", {domain:[0,1]});
+cap("k2", "Restul sunt scăderi. 0,5 = echilibru.");
+const bl = v.bin_labels;
+const stack = pn.flatMap(x=>x.bins.map((s,i)=>({name:x.name,bin:bl[i],s})));
+put("c3", Plot.plot({width:W(),height:40+pn.length*28,marginLeft:80,x:{grid:true,label:"pondere din schimbări"},y:{label:null,domain:dom},color:{domain:bl,scheme:"YlOrRd",legend:true},
+  marks:[Plot.barX(stack,{y:"name",x:"s",fill:"bin",order:null,tip:true,title:d=>d.name+" "+d.bin+": "+fmt.p(d.s,0)})]}));
+cap("k3", "Mărimea schimbării relative a prețului.");
+const pm = v.promo_month.map(r=>({m:date(r[0]+"-01"),v:r[1],n:r[2]}));
+put("c4", Plot.plot({width:W(),height:220,y:{grid:true,label:"zile-produs-magazin în promoție",tickFormat:d=>fmt.p(d,0)},x:{label:null},marks:[Plot.lineY(pm,{x:"m",y:"v"}),Plot.dot(pm,{x:"m",y:"v",tip:true})]}));
+cap("k4", "Toate rețelele, pe lună. Luni cu cel puțin 100.000 de zile-produs-magazin.");
+put("t4", table(pn,[["Rețea",x=>x.name],["Pondere promoție",x=>fmt.p(x.promo_share)],["Adâncime promoție (preț promo / preț fără promo)",x=>x.promo_depth?fmt.p(x.promo_depth,0):"–"],["Intrări în promoție",x=>fmt.n(x.n_promo_starts)]]));
+const w = v.within_network_cv;
+put("c5", Plot.plot({width:W(),height:40+w.length*30,marginLeft:80,x:{grid:true,label:"coeficient de variație (preț între magazine)",tickFormat:d=>fmt.p(d,0)},y:{label:null,domain:w.map(x=>x.name)},
+  marks:[Plot.ruleY(w,{y:"name",x1:"p25",x2:"p90"}),Plot.dot(w,{y:"name",x:"p50",r:5,fill:x=>netColor(x.name),tip:true,title:x=>x.name+": mediană "+fmt.p(x.p50,1)+", n="+x.n_products}),Plot.dot(w,{y:"name",x:"p75",r:3,symbol:"cross",stroke:"currentColor"})]}));
+cap("k5", "Punct: mediana; cruce: percentila 75; linie: 25–90. Doar produse cu cel puțin 3 magazine în ultima săptămână. Pentru Penny, Lidl, Kaufland și Supeco valorile sunt subestimate (prețuri copiate).");
+put("t6", table(v.per_category,[["Categorie",x=>x.categ],["Schimbări / 30 zile",x=>fmt.d(x.changes_per_30d,3)],["Pondere promoție",x=>fmt.p(x.promo_share)],["Zile-pereche",x=>fmt.n(x.pair_days)]]));
+const spark = (s)=>{ const pts=s.map((y,i)=>({i,y})).filter(p=>p.y!=null); const sv=Plot.plot({width:140,height:28,axis:null,margin:2,marks:[Plot.lineY(pts,{x:"i",y:"y"})]}); return sv.outerHTML; };
+put("t7", table(v.top_volatile,[["Produs",x=>x.name||x.product_id],["CV",x=>fmt.p(x.cv,0)],["Rețele",x=>x.n_networks],["Evoluție",x=>spark(x.series)]]));
+cap("k7", "CV = abaterea standard / media prețului median al rețelei, ultimele 26 de săptămâni, minim 8 săptămâni și 2 rețele. Evoluția: media rețelelor, prima săptămână = 100.");
+
+} catch (e) { fail(e); } })();
+</script></body></html>

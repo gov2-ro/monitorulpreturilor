@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diferențe între magazine</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Diferențe între magazine</h1>
+<p class="lead">Pentru fiecare magazin comparăm prețul cu mediana rețelei, pe aceleași produse, în ultimele 30 de zile. 100 înseamnă mediana rețelei.</p>
+<div class="warn" id="warn"></div>
+<h2>Distribuția pe rețele</h2>
+<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
+<h2>Uniformă sau regională?</h2><div class="tw" id="t2"></div><p class="cap" id="k2"></p>
+<h2>Județe</h2>
+<figure><div class="chart" id="c3"></div><figcaption id="k3"></figcaption></figure>
+<h2>Magazine extreme</h2><div class="grid"><div><h3>Cele mai ieftine</h3><div id="t4"></div></div><div><h3>Cele mai scumpe</h3><div id="t5"></div></div></div>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const m = await get("magazine");
+document.getElementById("warn").textContent = m.caveat_tier_a;
+const d = m.distribution.map(x=>({...x, label: x.name + (x.tier_a_caveat?" *":"")}));
+put("c1", Plot.plot({width:W(),height:60+d.length*30,marginLeft:90,x:{grid:true,label:"preț magazin / mediana rețelei (100)"},y:{label:null,domain:d.map(x=>x.label)},
+  marks:[Plot.ruleX([100],{strokeDasharray:"3,3"}),Plot.ruleY(d,{y:"label",x1:"p5",x2:"p95"}),Plot.barX(d,{y:"label",x1:"p25",x2:"p75",fill:x=>netColor(x.name),fillOpacity:.8,tip:true,title:x=>x.name+": mediană "+fmt.d(x.p50)+", n="+x.n_stores}),Plot.tickX(d,{y:"label",x:"p50",stroke:"currentColor",strokeWidth:2})]}));
+cap("k1", `Bara: percentilele 25–75; linia: 5–95; tăietura: mediana. Magazine: ${fmt.n(m.n_stores)} (minim 30 de produse fiecare). * = prețuri parțial copiate, diferențele sunt subestimate.`);
+put("t2", table(m.classification,[["Rețea",x=>x.name+(x.tier_a_caveat?" *":"")],["Produse",x=>fmt.n(x.n_products)],["Spread ≤ 1%",x=>fmt.p(x.share_le_1,0)],["Spread ≤ 5%",x=>fmt.p(x.share_le_5,0)],["Spread > 10%",x=>fmt.p(x.share_gt_10,0)],["Clasă",x=>x.tier+" · "+x.label]]));
+cap("k2", "Clasa A (uniformă): peste 80% din produse au spread ≤ 1%. Clasa C (regională): sub 50% ≤ 5% sau peste 20% > 10%. Restul: B (mixtă). Pragurile din analiza din 22.06.2026. Spread = (max − min) / min între magazinele rețelei, în ultima săptămână.");
+const cty = m.county;
+put("c3", Plot.plot({width:W(),height:40+cty.length*16,marginLeft:110,x:{grid:true,label:"mediană magazine (100 = mediana rețelei)",domain:[Math.min(90,...cty.map(c=>c.median)),Math.max(110,...cty.map(c=>c.median))]},y:{label:null,domain:cty.map(c=>c.county)},
+  marks:[Plot.ruleX([100]),Plot.dot(cty,{y:"county",x:"median",r:4,tip:true,title:c=>c.county+": "+fmt.d(c.median)+" (n="+c.n_stores+")"})]}));
+cap("k3", "Județe cu cel puțin 3 magazine. Toate rețelele la un loc.");
+const cols = [["Magazin",x=>x.network+" #"+x.store_id],["Județ",x=>x.county||"–"],["Raport",x=>fmt.d(x.rel)],["n",x=>x.n]];
+put("t4", table(m.cheapest_stores,cols)); put("t5", table(m.dearest_stores,cols));
+
+} catch (e) { fail(e); } })();
+</script></body></html>

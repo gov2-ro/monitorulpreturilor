@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metodologie</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Metodologie</h1>
+<p class="lead">Aici explicăm cum calculăm fiecare indicator și cât de bune sunt datele.</p>
+<h2>Date</h2>
+<ul>
+<li>Sursa este baza locală de prețuri de la monitorulpreturilor.info. Comparăm doar produse cu același cod. Nu potrivim denumiri, pachete sau gramaje.</li>
+<li>Baza păstrează o schimbare de preț ca rând nou. Prețul unei zile este ultimul preț început până în acea zi. Ultimul preț se termină la ultima verificare.</li>
+<li>Ziua de început este data prețului, dacă diferența față de data preluării este de cel mult 3 zile. Altfel este data preluării.</li>
+<li>Selgros (B2B) este exclus din comparațiile pentru consumatori.</li>
+<li>Scoatem prețurile din afara intervalului 0,30–3,0 ori mediana între rețele, pentru produs și săptămână.</li>
+</ul>
+<h2>Indici</h2>
+<ul>
+<li>Indicele de cost este un indice Jevons înlănțuit: media geometrică a raporturilor de preț de la o săptămână la alta, pe produse prezente în ambele. Baza este 100.</li>
+<li>Panoul fix lunar folosește doar produsele prezente în fiecare lună.</li>
+<li>Coșul: cel mai ieftin preț pe articol, din orice rețea, cu preț reportat cel mult 14 zile. O zi contează dacă articolele găsite acoperă cel puțin 80% din costul coșului.</li>
+<li>Compararea cu IAPC (Eurostat) privește doar variația lunară.</li>
+</ul>
+<h2>Limite</h2>
+<ul>
+<li>Magazinele Penny, Lidl, Kaufland și Supeco primesc prețuri copiate de la magazine-santinelă. Dispersia între aceste magazine este subestimată.</li>
+<li>Coloana unității are erori. Nu o folosim.</li>
+<li>Pașii sunt săptămânali (luni) pentru panoul de rețele.</li>
+</ul>
+<p class="cap">Descrierea completă: docs/analytics-methods.md.</p>
+<h2>Calitatea datelor</h2>
+<div id="meta"></div>
+<h3>Reguli pentru ziua de început, pe rețea</h3><div class="tw" id="t1"></div><p class="cap" id="k1"></p>
+<h3>Postări noi pe zi</h3><figure><div class="chart" id="c2"></div><figcaption id="k2"></figcaption></figure>
+<h3>Perechi produs-magazin cu preț activ</h3><figure><div class="chart" id="c3"></div><figcaption id="k3"></figcaption></figure>
+<h3>Acoperirea panoului</h3><figure><div class="chart" id="c4"></div><figcaption id="k4"></figcaption></figure>
+<h3>Magazine active</h3><figure><div class="chart" id="c5"></div><figcaption id="k5"></figcaption></figure>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const q = await get("calitate");
+const c = q.counters, nn = q.net_day_stats;
+document.getElementById("meta").innerHTML = `<div class="grid">
+<div class="card"><div class="k">Postări (după comprimare)</div><div class="v">${fmt.n(c.postings)}</div></div>
+<div class="card"><div class="k">Schimbări pierdute (preț curent ≠ istoric)</div><div class="v">${fmt.n(c.lost_change)}</div><div class="k">${fmt.p((c.lost_change||0)/(c.cur_rows||1),2)} din ${fmt.n(c.cur_rows)} rânduri curente</div></div>
+<div class="card"><div class="k">Alte nepotriviri cu prețul curent</div><div class="v">${fmt.n(c.cur_mismatch_other)}</div></div>
+<div class="card"><div class="k">Produse în panou</div><div class="v">${fmt.n(nn.panel_products)}</div></div></div>`;
+const rs = Object.entries(q.rule_shares).map(([id,a])=>({id,pd:a[0],ft:a[1],bad:a[2]}));
+put("t1", table(rs,[["Rețea",x=>x.id],["Data prețului (≤ 3 zile)",x=>fmt.n(x.pd)+" ("+fmt.p(x.pd/(x.pd+x.ft||1),1)+")"],["Data preluării",x=>fmt.n(x.ft)+" ("+fmt.p(x.ft/(x.pd+x.ft||1),1)+")"],["Date invalide",x=>fmt.n(x.bad)]]));
+cap("k1", "Identificatorii sunt cei din baza sursă (coduri de bare sau nume).");
+const line = (id, days, series, label, kid, ktext) => {
+  const pts = Object.entries(series).flatMap(([n,v])=>days.map((d,i)=>({d:date(d),v:v[i],name:n})));
+  const dom = Object.keys(series).sort();
+  put(id, Plot.plot({width:W(),height:260,y:{grid:true,label},x:{label:null},color:{domain:dom,range:dom.map(netColor),legend:true},marks:[Plot.lineY(pts,{x:"d",y:"v",stroke:"name"})]}));
+  cap(kid, ktext);
+};
+line("c2", q.posts_per_day.days, q.posts_per_day.series, "postări noi", "k2", "Câte rânduri noi de preț încep în fiecare zi, pe rețea.");
+line("c3", q.active_pairs_per_day.days, q.active_pairs_per_day.series, "perechi", "k3", "Perechi produs-magazin cu un preț valabil în acea zi.");
+const pw = q.panel_per_week.map(r=>({d:date(r[0]),p:r[1],r:r[2]}));
+put("c4", Plot.plot({width:W(),height:220,y:{grid:true,label:"produse în panou"},x:{label:null},marks:[Plot.lineY(pw,{x:"d",y:"p"}),Plot.dot(pw,{x:"d",y:"p",tip:true})]}));
+cap("k4", "Produse cu cel puțin 2 rețele, pe săptămână (luni).");
+const sd = q.stores_active_per_day.days.map((d,i)=>({d:date(d),n:q.stores_active_per_day.n[i]}));
+put("c5", Plot.plot({width:W(),height:220,y:{grid:true,label:"magazine"},x:{label:null},marks:[Plot.lineY(sd,{x:"d",y:"n"})]}));
+cap("k5", "Magazine între prima și ultima observare.");
+
+} catch (e) { fail(e); } })();
+</script></body></html>

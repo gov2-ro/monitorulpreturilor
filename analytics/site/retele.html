@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diferențe între rețele</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main>
+
+<h1>Diferențe între rețele</h1>
+<p class="lead">Nivelul unei rețele este media geometrică a raportului dintre prețul ei și mediana tuturor rețelelor, pe produse comune. 100 înseamnă mediana.</p>
+<p class="cap">Comparațiile folosesc prețurile obișnuite (fără promoții). Promoțiile sunt pe pagina <a href="variabilitate.html">Variabilitate</a>.</p>
+<h2>Nivel pe lună</h2>
+<figure><div class="chart" id="c1"></div><figcaption id="k1"></figcaption></figure>
+<h2>Nivel în ultimele 4 săptămâni</h2>
+<figure><div class="chart" id="c2"></div><figcaption id="k2"></figcaption></figure>
+<h2>Pe categorii</h2><div class="tw" id="t3"></div><p class="cap" id="k3"></p>
+<h2>Comparații pe perechi</h2>
+<p class="lead">Fiecare celulă arată cu cât este mai scumpă rețeaua din rând față de cea din coloană. Numărul de produse comune este sub procent.</p>
+<div class="tw" id="t4"></div>
+</main><footer id="foot"></footer>
+<script type="module">
+import { Plot, fmt, date, get, nav, put, cap, table, fail, netColor, W } from "./app.js";
+nav();
+get("meta").then(m => { document.getElementById("foot").textContent = "Sursa: " + m.source + " · ultima zi: " + m.last_day + " · construit: " + m.built_at + (m.limit_products ? " · EȘANTION " + m.limit_products + " produse" : ""); }).catch(()=>{});
+(async () => { try {
+
+const r = await get("retele");
+const names = Object.fromEntries(r.networks.map(n=>[n.id,n.name]));
+const pts = Object.keys(r.monthly_level).flatMap(id=>r.months.map((m,i)=>({m:date(m+"-01"),v:r.monthly_level[id][i],n:r.monthly_n[id][i],name:names[id]})).filter(x=>x.v!=null));
+const dom = [...new Set(pts.map(p=>p.name))].sort();
+put("c1", Plot.plot({width:W(),height:340,y:{grid:true,label:"nivel (mediană = 100)"},x:{label:null},
+  color:{domain:dom,range:dom.map(netColor),legend:true},
+  marks:[Plot.ruleY([100],{strokeDasharray:"3,3"}),Plot.lineY(pts,{x:"m",y:"v",stroke:"name"}),Plot.dot(pts,{x:"m",y:"v",stroke:"name",tip:true,title:p=>p.name+": "+fmt.d(p.v)+" (n="+fmt.n(p.n)+")"})]}));
+cap("k1", `Luni cu cel puțin 500 de comparații. Fiecare punct are n ≥ 30 produse comune (${fmt.n(Math.min(...pts.map(p=>p.n)))}–${fmt.n(Math.max(...pts.map(p=>p.n)))}). Selgros (B2B) este exclus.`);
+const lv = Object.entries(r.latest_level).map(([id,[v,n,md]])=>({name:names[id],v,n,md})).sort((a,b)=>a.v-b.v);
+put("c2", Plot.plot({width:W(),height:40+lv.length*28,marginLeft:80,x:{grid:true,label:"nivel (mediană = 100)",domain:[Math.min(80,...lv.map(l=>l.v)),Math.max(120,...lv.map(l=>l.v))]},y:{label:null,domain:lv.map(l=>l.name)},
+  marks:[Plot.ruleX([100]),Plot.barX(lv,{y:"name",x1:100,x2:"v",fill:d=>netColor(d.name),tip:true}),Plot.text(lv,{y:"name",x:"v",text:d=>fmt.d(d.v)+" (mediană "+fmt.d(d.md)+", n="+fmt.n(d.n)+")",dx:6,textAnchor:"start"})]}));
+cap("k2", `Săptămâni: ${r.latest_weeks.join(", ")}. Valoarea mare este media geometrică; mediana raporturilor este între paranteze. Prețurile unei rețele din afara intervalului 0,5–2,0 × mediana între rețele sunt excluse.`);
+const ids = r.networks.map(n=>n.id);
+put("t3", table(r.by_category,[["Categorie",x=>x.categ],...ids.map(id=>[names[id],x=>x.levels[id]?fmt.d(x.levels[id][0])+" <small>("+fmt.n(x.levels[id][1])+")</small>":"–"])]));
+cap("k3", "Primele 12 categorii după numărul de comparații; între paranteze, produsele comune (n ≥ 15).");
+const cell = (a,b)=>{ const x=r.pairwise[a+"|"+b]; return x? `${fmt.s(x[0])}<br><small>n=${fmt.n(x[1])}</small>` : "–"; };
+put("t4", table(ids.map(a=>({a})),[["",x=>"<b>"+names[x.a]+"</b>"],...ids.map(b=>[names[b],x=>x.a===b?"":cell(x.a,b)])]));
+
+} catch (e) { fail(e); } })();
+</script></body></html>
