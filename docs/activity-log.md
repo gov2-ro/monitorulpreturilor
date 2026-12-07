@@ -39,6 +39,26 @@
 - **Hard:** (1) The brief assumed Tier-A stores are read only on the weekly full scan. False: sentinel mode skips only clusters made of Tier-A non-sentinel stores, so the median Tier-A store is read 9–10 times in 30 days. The first scan (full-scan deviation logic) was wrong and I reran it with a final-state status (copy confirmed or not). Cost: one extra 9.5-min pass. (2) `propagate_last_checked` moves `last_checked_at` for every product of a fetched store, so the source never marks a product as gone: delistings and product life are not measurable. (3) The last pass (2026-12-05) did not reach all stores; "active" needs a 4-day window, not the last day. (4) Two `n` field clashes (network name vs count) in page code; fixed.
 - **Decided:** a separate `build_geo.py` and `analytics-geo.db` (not `build_panel.py`): the source pass needs rowid order and `fetched_at`, and the 40-min panel build does not rerun. Copies are found by the propagation write pattern (run of one network over ≥ 30 % of its stores), not by `fetched_at`. Tier-A geography uses read prices only. Profi's +3.4 % in small localities is town size (both name formats 103.4); Mega's 98.1 in small towns is format mix (Mega Image 97.6 vs Shop&Go 100.6). B4 is shown as "population with a cheap network (level ≤ 98) in its own locality" because "cheapest network in the county" was trivial (Penny is in every county). Product files only for panel products (≥ 2 networks). Cheapest-store list groups stores with the same network and price (copies would fill a top-20 list with one network).
 
+### 2026-12-07 — alimente.gov2.ro live (first deploy)
+
+**Done**
+- `scripts/deploy-analytics.sh`: copied from the tempo-ins-dump model (Zeus answer). Dry run unless `--go`; releases in `<root>/releases/`, atomic `current` symlink, keeps 2 releases. Gate: 14 pages, `data/meta.json` newer than the newest builder file, every `get()` JSON present, no file > 1 MB. `--link-dest` to the previous release.
+- DreamHost: the panel created `alimente.gov2.ro/current` as a directory with placeholders; renamed to `current.dh-placeholder` so `current` can be the symlink.
+- Cloudflare: A record `alimente` → 67.205.5.3, proxied, TTL Auto (as ins.gov2.ro). The owner installed Let's Encrypt on DreamHost.
+- `analytics/site/.htaccess`: no directory listings (`data/p/` has 20k+ files; the listing request hung), gzip for JSON (cost.json 23 KB → 4.5 KB).
+
+**Measured**
+- Release 1: 22,673 files, 177 MB, 43 s. Release 2 with `--link-dest`: 3 files sent, 40 s (the time is the file comparison).
+
+**Hard**
+- The freshness gate first compared with commit time; it failed when builders were committed after a build from the same code. Now it compares file mtimes.
+- macOS bash 3.2: an empty array under `set -u` fails; guarded.
+- The DreamHost web IP is not the SSH host IP; found by `--resolve` over the server's IP list.
+
+**Decided**
+- Full copy per release + `--link-dest` instead of rsync into the live folder: an in-place `--delete` sync serves a mix of old and new files for minutes.
+- `.env` keys: `ANALYTICS_SSH`, `ANALYTICS_ROOT=alimente.gov2.ro` (the root is the folder that holds `releases/` and `current`).
+
 ### 2026-12-06 — Analytics UI redesign
 - **Done:** rebuilt `analytics/site/` (six pages, `style.css`, `app.js`) to `docs/briefs/2026-12-06-analytics-ui-design.md` with the section 8 decisions. Tokens, Plex fonts, hatch for weak data, network chip filter (`#r=` in the URL), chart cards with a table view. Charts are plain SVG; the Plot library is gone. Every takeaway sentence is computed from the JSON. `build_json.py` now writes `meta.low_coverage_until` and network names in `calitate.json` `rule_shares`; reran it (no `build_panel.py`).
 - **Hard:** (1) Cora (median 96,4) is now cheaper than Penny (96,7), so the sentences name Cora. (2) The JSON has no store town; the extreme-store tables show network, county and type. (3) "Magazine active" and "Perechi" fall off in the last 3 days (right-censoring), so the page cuts trailing days that drop below 90 % of the recent median, not only one day. (4) The category heatmap only has geometric means; the median per category is not in the JSON.
