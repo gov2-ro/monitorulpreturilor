@@ -4,6 +4,18 @@
 
 ## General
 
+### 2026-12-07 — Merged full DB swapped onto geana
+
+**Done**
+- Copied `/Volumes/DCx2/tmp/prices-full-merge.db` to geana as `prices.db.merged-2026-12-05`, with sha256 on the same read. sha256 on geana equal (`fe21cf21…cbb4a09`), size equal (18,770,460,672 B). Renamed `prices.db` → `prices.db.pre-merge-2026-10-29`, then the merged file → `prices.db`. 161,050 rows on 2026-12-05 (index check).
+- Deleted the DCx2 scratch DBs `prices-vps-2026-12-05.db` and `prices-archive-20261120.db` (11.5 GB). DCx2: 9.4 → 20 GB free. geana: 151 GB free.
+
+**Measured**: copy 630 s (DCx2 USB 2 read, ~30 MB/s); sha256 on geana 588 s (~29 MB/s on USB 3).
+
+**Decided**
+- Kept the old geana file and `prices-full-merge.db` on DCx2: two full copies, until the owner deletes the old one. The DCx2 copy is also the fast `--src` for `analytics/refresh.sh`.
+- Owner asked in session ("copiezi tu pe geana si stergi de pe DCx2").
+
 ### 2026-12-07 — analytics/refresh.sh: first full run on the merged DB
 
 **Done**
