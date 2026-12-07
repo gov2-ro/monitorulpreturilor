@@ -4,6 +4,20 @@
 
 ## General
 
+### 2026-12-07 — analytics/refresh.sh: first full run on the merged DB
+
+**Done**
+- Full run `analytics/refresh.sh --src /Volumes/DCx2/tmp/prices-full-merge.db`: exit 0, 3815 s. Panel 2667 s, geo_scan 595 s, l3_scan 259 s, json_l2 96 s, json 93 s, l3_posts 60 s, json_l3 20 s, geo_derive 18 s, the rest ≤ 3 s. Free space on `/` went 18 → 13 GB.
+- Fix: `refresh.sh` calls `.venv/bin/python` directly. The venv `activate` script still holds the old project path (`monitorulpreturilor.info`), so `python` was not found and the first run stopped at once.
+- Fix: the panel stage deletes `data/analytics_stage.db` (4.1 GB) after it ends. It is only a cache for `build_panel.py --reuse-stage`.
+
+**Measured**
+- The output equals the previous build (same source): `cost`, `retele`, `magazine`, `variabilitate` byte-identical; `geografie` and two product pages JSON-equal; `meta` and `calitate` differ only in `built_at`. The rebuild is reproducible.
+- `analytics.db` 1705 MB; `analytics/site/` 22,673 files, 177 MB.
+
+**Decided**
+- Delete the stage DB by default: 4 GB on a disk with an 8 GB floor costs more than a 40-min reread. A developer who needs it runs `build_panel.py` alone.
+
 ### 2026-12-07 — analytics/refresh.sh (one command: rebuild + deploy dry run)
 
 **Done**
