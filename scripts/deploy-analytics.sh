@@ -67,10 +67,11 @@ run() { if [[ "$go" == "--go" ]]; then echo "+ $*"; "$@"; else echo "(dry run) $
 prev=$(rsh "readlink '$root/current' 2>/dev/null || true")
 echo "current release: ${prev:-none}; new: $rel"
 run rsh "mkdir -p '$root/releases'"
-# Hard-link unchanged files to the previous release: only changed files cross the wire,
+# Hard-link unchanged files to the previous release: only changed files cross the wire.
+# --checksum compares content, so a rebuild that only rewrites mtimes sends nothing;
 # and unchanged files take no extra disk. The path is relative to the new release dir.
 link=(); [[ -n "$prev" && "$prev" != "$rel" ]] && link=(--link-dest="../$(basename "$prev")")
-run rsync -a --delete --stats ${link[@]+"${link[@]}"} "$site/" "$dest/$rel/"
+run rsync -a --checksum --delete --stats ${link[@]+"${link[@]}"} "$site/" "$dest/$rel/"
 run rsync -a "$stage/release.json" "$dest/$rel/release.json"
 # mv -T is GNU; on a BSD local target fall back to ln -sfn (not atomic, test only).
 run rsh "cd '$root' && ln -sfn '$rel' current.new && { mv -T current.new current 2>/dev/null || { rm -f current && mv current.new current; }; } && ls -l current"
