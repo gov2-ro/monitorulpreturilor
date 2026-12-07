@@ -104,3 +104,9 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Category correction: `build_l3.py --categ` (local, 1 s) writes `products_attr.categ_fixed` and `categ_fix_rule`. Rules (`CATEG_RULES`): gum, wine, beer, chocolate bar, coffee, by a strong name signal. A product already in a plausible top category stays. The source category stays in `products_dim.categ_id`. Builders read `pdim_fix` (`scope.use_fixed_categ`). The variability page still uses the source category.
 - Order: level 2 builders, `build_l3.py --scan --posts --attr --categ`, `build_json.py` (reads `categ_fixed` when it exists), `build_geo.py --derive`, `build_json_l2.py`, `build_json_l3.py`.
 - Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).
+
+## Actualizare
+- One command: `analytics/refresh.sh --src PATH [--from STAGE] [--deploy] [--debug]`. `PATH` is the merged full-history DB. The script does not merge new VPS rows: run `merge_vps_snapshot.py` first (owner step).
+- Stages, in order: `panel`, `cpi`, `l3_scan`, `l3_posts`, `l3_attr`, `l3_categ`, `json`, `geo_scan`, `geo_derive`, `json_l2`, `json_l3`, `deploy`. `--from STAGE` resumes there after a failure.
+- The script prints the time of each stage and the total, and stops at the first error. It stops before a stage when free space on `/` is below 8 GB (`MIN_FREE_GB`).
+- The last stage is the deploy dry run. `--deploy` adds `--go` (real upload): use it only with the owner's yes.

@@ -4,6 +4,23 @@
 
 ## General
 
+### 2026-12-07 — analytics/refresh.sh (one command: rebuild + deploy dry run)
+
+**Done**
+- `analytics/refresh.sh --src PATH [--from STAGE] [--deploy] [--debug]`: 12 stages (panel, cpi, l3_scan, l3_posts, l3_attr, l3_categ, json, geo_scan, geo_derive, json_l2, json_l3, deploy), time per stage and total, stops at the first error, stops before a stage if `/` has under 8 GB free (`MIN_FREE_GB`). It does not merge VPS rows (owner step). Without `--deploy` the last stage is the dry run; the SSH host is never printed. Documented in `docs/analytics-methods.md` ("Actualizare").
+- Fix in `build_json_l2.py` `write_search`: delete old `search-*.json` first.
+
+**Measured** (local stages, same analytics.db): l3_posts 58 s, l3_attr 4 s, l3_categ 1 s, json 89 s, geo_derive 15 s, json_l2 98 s, json_l3 21 s, deploy dry run 3 s. Source stages (panel ~40 min, l3_scan ~4 min, geo_scan ~9.5 min) NOT run: `/Volumes/DCx2` was not mounted. Stage order follows the methods doc (l3 stages before `build_json`, so it sees `categ_fixed`), not the backlog line.
+
+**Hard**
+- Bug: `build_json_l3.rewrite_search` reads every `search-*.json` on disk. `build_json_l2` left the higher-numbered shards of the previous run, so rows were read twice and each rerun grew the index. The live site has this: 25,800 rows for 22,551 products (8 shards). After the fix: 22,545 rows, 7 shards, stable on a rerun. Not a stage-order issue, but any full refresh needs the fix.
+- Determinism, same DB: `meta`, `cost`, `retele` are byte-identical to the live site. 10 product categories differ (the live site predates the coffee rule fixes), so `ex-16-6`, `ex-8-1`, `geografie`, `produse` and search shards differ. Two reruns differ only in dict key order in `geografie.json` (set iteration order); values are equal.
+
+**Decided**
+- Fixed the shard bug in the builder: the one-line fix is cheaper than a note, and the script needs it. Cost: the builder mtime moves, so the gate needs a rebuild (done).
+- Left the key-order nondeterminism: no effect on values.
+- Backlog item stays `[~]` until one full run on a mounted source.
+
 ### 2026-12-06 — Analytics fixes: nav, categories, low n, food-only, fewer words, logos
 - **Done:** (1) nav in two levels (4 sections, page row below) in `app.js`; no cut at 1280 px. (2) `build_l3.py --categ`: 5 name rules (gum, wine, beer, chocolate, coffee) write `products_attr.categ_fixed` and `categ_fix_rule`; builders read the view `pdim_fix`. (3) Low-n: cells with < 10 products are grey with "date puține" (populare, marci brand table, retele category table and chart); they stay out of takes. (4) `analytics/scope.py`: one constant `NON_FOOD_TOP`, `ensure_food_only()` called by all JSON builders and by geo derive. (5) Fewer words: short headlines, leads cut to one data line, caveats moved to the data box; product page shows the name and one price line ("25,69 lei Cora — 28,45 lei Profi …", cheapest in bold, plus the unit price). (6) Network logos (`logoImg`, `netLabel` in `app.js`) in tables, dot, bar and stack charts, chips and the product page; JPEG logos on a white tile.
 - **Measured:** the rules move 217 products (guma 59, cafea 51, vin 48, ciocolata 37, bere 22); 209 remain in scope. Hand check of 50 random moves: 49 right (98 %). A full read of the wine, beer and chocolate lists found 4 wrong wine moves (vinegar "Otel", a Mieszko chocolate, a "Br Vin Rosu" cheese, a Prosecco dessert); the exclusions were added and the rules rerun. Network category (`retail_categ`) is no check: 17–72 % of moved products carry a matching network category, the rest are empty or "Altele". Food-only drops 4,782 products (the source says 4,216 with a live price) and 4,424 live products: `n_products` 89,100 to 84,676, panel 22,784 to 22,545, index items 58,019 to 57,529. Index Nov 2026 unchanged (100,8); chain Sep 100,3 to 100,4. Network level (geometric mean): Penny 91,1 to 91,3, Auchan 98,1 to 98,2, others unchanged. Prune of `analytics.db` took about 10 s.

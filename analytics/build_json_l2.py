@@ -5,6 +5,7 @@ Reads data/analytics.db (build_panel.py), data/analytics-geo.db (build_geo.py) a
 (build_json.py; run it first). Method: docs/analytics-methods.md, section "Level 2". Only stdlib.
 """
 import argparse
+import glob
 import json
 import logging
 import math
@@ -244,6 +245,8 @@ def write_search(outdir, P):
         if max(sz) < MAX_FILE or k > 40:
             break
         k += 1
+    for f in glob.glob(os.path.join(outdir, "search-*.json")):   # stale shards of a former run would be read twice by build_json_l3
+        os.remove(f)
     for i, p in enumerate(parts):
         write(outdir, f"search-{i}.json", p)
     log.info("search index: %d products in %d shards (max %.0f KB)", len(s), len(parts), max(sz) / 1024)
