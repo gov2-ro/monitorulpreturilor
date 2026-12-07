@@ -30,25 +30,26 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$src" && -f "$src" ]] || { echo "need --src PATH to an existing source DB" >&2; exit 2; }
 min_free_gb=${MIN_FREE_GB:-8}
-# shellcheck disable=SC1091
-source .venv/bin/activate
+py="$here/.venv/bin/python"   # direct path: the venv activate script may hold a stale path
+[[ -x "$py" ]] || { echo "no $py (create the venv first)" >&2; exit 2; }
 
 stages="panel cpi l3_scan l3_posts l3_attr l3_categ json geo_scan geo_derive json_l2 json_l3 deploy"
 case " $stages " in *" $from "*) ;; *) echo "unknown stage: $from (one of: $stages)" >&2; exit 2 ;; esac
 
 run_stage() {
   case "$1" in
-    panel)      python analytics/build_panel.py --db "$src" $dbg ;;
-    cpi)        python fetch_official_cpi.py --db data/analytics.db $dbg ;;
-    l3_scan)    python analytics/build_l3.py --db "$src" --scan $dbg ;;
-    l3_posts)   python analytics/build_l3.py --posts $dbg ;;
-    l3_attr)    python analytics/build_l3.py --attr $dbg ;;
-    l3_categ)   python analytics/build_l3.py --categ $dbg ;;
-    json)       python analytics/build_json.py $dbg ;;
-    geo_scan)   python analytics/build_geo.py --db "$src" --scan $dbg ;;
-    geo_derive) python analytics/build_geo.py --derive $dbg ;;
-    json_l2)    python analytics/build_json_l2.py $dbg ;;
-    json_l3)    python analytics/build_json_l3.py $dbg ;;
+    # The stage DB (~4 GB) is only a cache for build_panel.py --reuse-stage: free the disk.
+    panel)      "$py" analytics/build_panel.py --db "$src" $dbg && rm -f data/analytics_stage.db ;;
+    cpi)        "$py" fetch_official_cpi.py --db data/analytics.db $dbg ;;
+    l3_scan)    "$py" analytics/build_l3.py --db "$src" --scan $dbg ;;
+    l3_posts)   "$py" analytics/build_l3.py --posts $dbg ;;
+    l3_attr)    "$py" analytics/build_l3.py --attr $dbg ;;
+    l3_categ)   "$py" analytics/build_l3.py --categ $dbg ;;
+    json)       "$py" analytics/build_json.py $dbg ;;
+    geo_scan)   "$py" analytics/build_geo.py --db "$src" --scan $dbg ;;
+    geo_derive) "$py" analytics/build_geo.py --derive $dbg ;;
+    json_l2)    "$py" analytics/build_json_l2.py $dbg ;;
+    json_l3)    "$py" analytics/build_json_l3.py $dbg ;;
     deploy)     scripts/deploy-analytics.sh $go ;;
   esac
 }
