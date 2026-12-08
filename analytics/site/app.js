@@ -59,7 +59,7 @@ export function netLabel(g, name, x, y, cls) {
 
 // ---------- data ----------
 export async function get(name) {
-  const r = await fetch("data/" + name + ".json");
+  const r = await fetch("data/" + name + ".json", { cache: "no-cache" });   // revalidate: new data shows at once (304 when unchanged)
   if (!r.ok) throw new Error(name + ": " + r.status);
   return r.json();
 }

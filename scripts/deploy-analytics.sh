@@ -73,6 +73,9 @@ run rsh "mkdir -p '$root/releases'"
 link=(); [[ -n "$prev" && "$prev" != "$rel" ]] && link=(--link-dest="../$(basename "$prev")")
 run rsync -a --checksum --delete --stats ${link[@]+"${link[@]}"} "$site/" "$dest/$rel/"
 run rsync -a "$stage/release.json" "$dest/$rel/release.json"
+# Cloudflare keeps .js and .css for 30 days: give them a new URL in each release.
+# perl -i writes a new file, so the hard links of the previous release stay intact.
+run rsh "cd '$root/$rel' && perl -pi -e 's{\"\\./app\\.js\"}{\"./app.js?v=${rel#releases/}\"}g; s{href=\"style\\.css\"}{href=\"style.css?v=${rel#releases/}\"}g' *.html"
 # mv -T is GNU; on a BSD local target fall back to ln -sfn (not atomic, test only).
 run rsh "cd '$root' && ln -sfn '$rel' current.new && { mv -T current.new current 2>/dev/null || { rm -f current && mv current.new current; }; } && ls -l current"
 if [[ -n "$prev" && "$prev" != "$rel" ]]; then
