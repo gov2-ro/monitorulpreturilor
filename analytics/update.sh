@@ -74,7 +74,7 @@ vps_sql() {
   else
     [[ -n "${VPS_SSH:-}" && -n "${VPS_DATA:-}" ]] || die "set VPS_SSH and VPS_DATA in .env (or use --src-local PATH)"
     local err; err=$(mktemp)
-    if ! ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS_SSH" "sqlite3 -readonly '$VPS_DATA/prices.db'" 2>"$err"; then
+    if ! ssh -C -o BatchMode=yes -o ConnectTimeout=15 "$VPS_SSH" "sqlite3 -readonly '$VPS_DATA/prices.db'" 2>"$err"; then
       log "VPS read failed: $(sed -e "s|$VPS_SSH|<vps>|g" -e "s|${VPS_SSH#*@}|<vps>|g" -e "s|$VPS_DATA|<data>|g" "$err" | head -3)"
       rm -f "$err"; return 1
     fi
