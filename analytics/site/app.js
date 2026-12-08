@@ -504,10 +504,11 @@ export function dataBox(extra = {}) {
 }
 
 // ---------- Pinz (page notes and highlights; owner, 2026-12-08) ----------
-// Loaded from jsDelivr at an exact version: an update changes PINZ_VERSION only. Never @latest or a range.
+// Loaded from jsDelivr at the major alias @1 (owner, 2026-12-09): each 1.x release arrives with no site change.
+// A new major needs a change of PINZ_VERSION here. Never @latest.
 // data-site and data-root are part of each stored note's id: a change orphans the notes of every visitor.
 // routeKey keeps only "id" from the hash (produs.html#id=N is one page per product); other hash keys are view state.
-const PINZ_VERSION = "v0.2.0";
+const PINZ_VERSION = "1";
 window.PinzConfig = { routeKey: (u) => { const m = /[#&]id=(\d+)/.exec(u.hash); return m ? "id=" + m[1] : ""; } };
 {
   const pz = Object.assign(document.createElement("script"), { src: `https://cdn.jsdelivr.net/gh/pax/pinz@${PINZ_VERSION}/dist/pinz.js`, defer: true });
