@@ -23,6 +23,11 @@
 **Measured:** HICP all-items annual 2026-10 = 7,0 %; food (CP01) annual = 2,7 %; food 2026-04 → 2026-10 = −1,0 % (105,90 → 104,79). INS 2026-05..09: food goods −0,95 %, non-food +3,6 %, services +4,0 %. Our Oct ≈ +0,3 % vs HICP food Oct +0,6 %.
 **Decided:** The "7 %" is all-items and annual; it is not comparable with our grocery index. The old +0,9 % came from the stale `app.js` (Cloudflare cache), which ignored `base_week`. Added a backlog item to show the official food rate under the headline.
 
+### 2026-12-09 — Pinz @1; upload and push
+
+**Done:** Two owner requests via zeus-0812: Pinz v0.2.0 (e058307), then the major alias `@1` (57c8606). Checked locally on cost.html both times: the panel opens on Pagina, a note made with v0.1.0 still shows, no console errors. `pinz.js` comes from `@1`; its chunks come from the exact version (`@v1.0.0`), so two versions cannot mix. Upload with the owner's yes: release 20261209-0109-57c86061bca9, 15 files sent. Live check: Pinz.version 1.0.1 (already a newer 1.x, through the alias), badge and disclaimer present. Pushed 16 commits to origin/main (6bc9417..57c8606).
+**Decided (owner):** `@1` instead of an exact version. Cost: jsDelivr caches a major alias for up to 7 days, and a bad 1.x release reaches every owner site at once.
+
 ### 2026-12-08 — Upload; experimental disclaimer; Cloudflare cache trap
 
 **Done:** Owner asked for a disclaimer: an "experimental" badge next to the site name (links to the methods page) and one footer sentence on every page (d554f64). Uploaded with the owner's yes: release 20261208-1949-d554f644b1f6, 13 files changed, 1.06 MB sent. Live check: HTML, JSON (`base_week` 2026-10-05) and the privacy text are new. But `app.js` is old: Cloudflare caches .js and .css (`max-age=2592000`, `cf-cache-status: HIT`). HTML (max-age 600) and JSON (172800, DYNAMIC) are not cached at the edge.
