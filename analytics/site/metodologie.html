@@ -51,6 +51,7 @@ try {
     callout("Limită:", "coloana de unitate de măsură are erori. Nu o folosim; de aceea nu comparăm prețuri pe kilogram sau pe litru.", "wide"));
 
   const c = q.counters, nn = q.net_day_stats, lowMs = date(lowUntil()).getTime();
+  sec("Confidențialitate", h("p", { text: "Pentru notițe și evidențieri, acest site folosește Pinz, încărcat de la jsDelivr (cdn.jsdelivr.net). Ca orice server care trimite fișiere, jsDelivr vede adresa IP a vizitatorului. Notițele rămân în browserul vizitatorului. Ele pleacă doar când vizitatorul le trimite prin e-mail." }));
   const e = sec("Calitatea datelor", h("div", { class: "kpis" }, [
     kpi("Prețuri în istoric", fmt.n(c.postings), "după comprimarea repetărilor"),
     kpi("Perechi produs-magazin", fmt.n(c.cur_rows), "cu un preț curent"),
