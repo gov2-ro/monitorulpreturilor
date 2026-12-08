@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-08 — Upload; experimental disclaimer; Cloudflare cache trap
+
+**Done:** Owner asked for a disclaimer: an "experimental" badge next to the site name (links to the methods page) and one footer sentence on every page (d554f64). Uploaded with the owner's yes: release 20261208-1949-d554f644b1f6, 13 files changed, 1.06 MB sent. Live check: HTML, JSON (`base_week` 2026-10-05) and the privacy text are new. But `app.js` is old: Cloudflare caches .js and .css (`max-age=2592000`, `cf-cache-status: HIT`). HTML (max-age 600) and JSON (172800, DYNAMIC) are not cached at the edge.
+Fix (866fe8e): the deploy script stamps `?v=<release>` on `./app.js` and `style.css` in the HTML of the new release (perl -i writes new files, so the hard-linked previous release stays intact; tested locally). `get()` fetches JSON with `cache: "no-cache"`, so browsers revalidate instead of keeping it 2 days.
+**Hard:** The first upload looked fine with `curl ?x=…`; only the plain URL showed the stale JS. Check live assets without a query string.
+**Decided:** Version stamp at deploy time, not a Cloudflare purge: no Cloudflare access is needed, and every later upload is safe. Cost: 14 HTML files are re-sent on each upload (small).
+
 ### 2026-12-08 — Pinz on the analytics site (from jsDelivr)
 
 **Done**: `analytics/site/app.js` adds the Pinz script on every page (all 14 pages import `app.js`; no generator exists). `PINZ_VERSION = "v0.1.0"` is the one constant; URL `https://cdn.jsdelivr.net/gh/pax/pinz@v0.1.0/dist/pinz.js`. Attributes: `data-site="preturi"`, `data-root="main"`, `data-email="cancelarie@gov2.ro"`. No `data-lang`: every page has `<html lang="ro">`. No CSP on the site (`.htaccess`), so nothing to allow. Brief: `docs/briefs/2026-12-08-zeus-pinz-cdn.md` (from zeus-0812).
