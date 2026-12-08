@@ -15,6 +15,7 @@
 
 **Decided**
 - Order for the lock: pull, then delete. `retention.py` cuts on `price_date` with `max_id` = MAX(id) at run time, so the first `--apply` also deletes new rows with an old `price_date`. Deleting the lock first would leave those rows only in the VPS archive files.
+- **Correction (same day):** the premise was stale. `retention.py` removed the lock itself on 2026-12-05 20:29 and has run `--apply` daily since then (mp-vps-0812). 274,490 rows with id > 1,107,027,046 are now only in the VPS archives. New backlog item: `update.sh` must also merge the archive files. Lesson: check the live VPS state before writing a VPS step.
 
 ### 2026-12-08 — Update cycle: `analytics/update.sh` (VPS delta -> full DB -> site)
 
