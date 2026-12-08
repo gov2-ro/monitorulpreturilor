@@ -449,7 +449,9 @@ export function levelRows(ret) {
     const name = nm[id], notes = [];
     if (n < 1000) notes.push("puține produse comune");
     if (COPIED.includes(name)) notes.push("prețuri parțial copiate");
-    return { name, v: md, v2: gm, n, color: netColor(name),
+    const frozen = (META.frozen || []).includes(name);
+    if (frozen) notes.push("prețuri neschimbate din " + monLong(date(META.frozen_since + "-01")));
+    return { name, v: md, v2: gm, n, frozen, color: netColor(name),
       tip: [name, "mediana raporturilor: " + fmt.d(md), "media geometrică: " + fmt.d(gm), "n = " + fmt.n(n), ...notes] };
   }).sort((a, b) => a.v - b.v);
 }
