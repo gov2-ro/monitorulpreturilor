@@ -44,6 +44,9 @@ BASE = ("https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
 
 # Eurostat coicop18 code → our stored coicop label
 COICOP_MAP = {"TOTAL": "CP00", "CP01": "CP01"}
+# Food groups of the analytics site (analytics/build_json.py GROUPS): stored under their own code.
+for _c in ("CP0111", "CP0112", "CP0113", "CP0114", "CP0115", "CP0116", "CP0117", "CP0118", "CP0119", "CP012", "CP021"):
+    COICOP_MAP[_c] = _c
 # Eurostat unit code → official_cpi column
 UNIT_MAP = {"I25": "index_value", "RCH_M": "rate_monthly", "RCH_A": "rate_annual"}
 
@@ -52,7 +55,7 @@ def fetch_json(since: str, debug: bool = False) -> dict:
     """GET the filtered JSON-stat payload for Romania, with one retry."""
     params = [
         ("format", "JSON"), ("lang", "EN"), ("geo", "RO"),
-        ("coicop18", "TOTAL"), ("coicop18", "CP01"),
+        *[("coicop18", c) for c in COICOP_MAP],
         ("unit", "I25"), ("unit", "RCH_M"), ("unit", "RCH_A"),
         ("sinceTimePeriod", since),
     ]

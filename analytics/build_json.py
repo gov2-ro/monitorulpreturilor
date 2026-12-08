@@ -77,21 +77,98 @@ def write(outdir, name, obj):
         log.warning("%s exceeds 2 MB", name)
 
 
-def chain(weeks, sums, ns, min_n):
-    """Chained Jevons: sums[w] = sum ln relative (w-1 -> w), ns[w] = matched items.
-    Base 100 at the first ok week on or after LOW_COVERAGE_UNTIL (earlier weeks are drawn, on the same scale).
-    A series with no ok week from that day keeps its first ok week as base."""
-    raw = [None] * len(weeks)
-    cur = None
+FRESH_MIN = 0.85  # a Monday state is fresh when this share of consumer stores has a posting start in [d-7, d)
+FROZEN_MIN_SHARE, FROZEN_MIN_DAYS = 0.98, 90  # network with this share of unchanged items over a bridge this long leaves the index
+# Food groups: (id, UI name, top categories, Eurostat code or None). Category 2 (babies) stays only in "all".
+GROUPS = [("g_paine", "Pâine și cereale", (4, 174), "CP0111"), ("g_carne", "Carne și mezeluri", (6, 11), "CP0112"),
+          ("g_peste", "Pește", (9,), "CP0113"), ("g_lactate", "Lactate și ouă", (12, 17), "CP0114"),
+          ("g_baza", "Alimente de bază", (8,), None), ("g_fructe", "Fructe", (13,), "CP0116"),
+          ("g_legume", "Legume", (10,), "CP0117"), ("g_dulciuri", "Dulciuri", (7,), "CP0118"),
+          ("g_gata", "Mâncare gata, conserve, snacks", (16, 15, 175, 184, 178), "CP0119"),
+          ("g_bauturi", "Băuturi fără alcool, cafea", (14, 5), "CP012"), ("g_alcool", "Băuturi alcoolice", (3,), "CP021")]
+
+
+def chain(weeks, sums, ns, min_n, fresh, bridges=None):
+    """Chained Jevons inside runs of fresh weeks; sums[w] = sum ln relative (w-1 -> w), ns[w] = matched items.
+    Base 100 = the first fresh week. Not fresh = None. At the first fresh week after a gap the level is
+    level(last fresh week) x bridge (bridges[w] = (factor, n) or None: the series stops)."""
+    raw, cur, dead = [None] * len(weeks), None, False
+    nn = list(ns)
     for i in range(len(weeks)):
-        n = ns[i]
-        if n >= min_n:
-            cur = 1.0 if cur is None else cur * math.exp(sums[i] / n)
+        if not fresh[i] or dead:
+            continue
+        if cur is None:
+            cur = 1.0
             raw[i] = cur
-    low = (dt.date.fromisoformat(LOW_COVERAGE_UNTIL) - dt.date(2026, 1, 1)).days
-    base = next((raw[i] for i in range(len(weeks)) if weeks[i] >= low and raw[i] is not None),
-                next((v for v in raw if v is not None), None))
-    return [None if v is None else round(100 * v / base, 1) for v in raw]
+        elif fresh[i - 1]:
+            if ns[i] >= min_n:
+                cur *= math.exp(sums[i] / ns[i])
+                raw[i] = cur
+        else:
+            br = (bridges or {}).get(i)
+            if br is None:
+                dead = True
+                continue
+            cur *= br[0]
+            raw[i], nn[i] = cur, br[1]
+    return [None if v is None else round(100 * v, 1) for v in raw], nn
+
+
+def fresh_weeks(db, weeks):
+    """Per week: fresh flag and share of consumer stores with a posting start in [d-7, d). Also returns the store sets."""
+    t = time.time()
+    uni = {r[0] for r in db.execute("SELECT s.store_id FROM store_rel r JOIN stores_dim s USING(store_id) WHERE s.network_id IS NOT NULL")}
+    starts = defaultdict(set)  # start_day -> stores
+    for sid, d in db.execute(f"SELECT DISTINCT store_id, start_day FROM postings WHERE start_day >= {weeks[0] - 14}"):
+        if sid in uni:
+            starts[d].add(sid)
+    share = []
+    for d in weeks:
+        st = set()
+        for k in range(d - 7, d):
+            st |= starts.get(k, set())
+        share.append(len(st) / len(uni))
+    log.info("freshness: %d consumer stores, scan %.0fs", len(uni), time.time() - t)
+    return [x >= FRESH_MIN for x in share], share, starts, uni
+
+
+def bridge_items(db, L, F, starts, uni, snet):
+    """Direct store-level comparison of regular prices on days L and F, same product and store. Both days need a
+    posting start within +-7 days in the store. Item = product x network: geometric mean of its store relatives."""
+    t = time.time()
+    def near(d):
+        st = set()
+        for k in range(d - 7, d + 8):
+            st |= starts.get(k, set())
+        return st & uni
+    both = near(L) & near(F)
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS br_st(sid INT PRIMARY KEY)")
+    db.execute("DELETE FROM br_st")
+    db.executemany("INSERT INTO br_st VALUES (?)", [(x,) for x in both])
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS br_pr(pid INT PRIMARY KEY)")
+    db.execute("DELETE FROM br_pr")
+    db.execute("INSERT INTO br_pr SELECT product_id FROM pdim_fix")  # all food products, not only the 2+ network panel
+    for k, d in (("L", L), ("F", F)):
+        db.execute(f"DROP TABLE IF EXISTS br_{k}")
+        db.execute(f"CREATE TEMP TABLE br_{k} AS SELECT product_id pid, store_id sid, price FROM postings "
+                   f"WHERE start_day <= {d} AND end_day > {d} AND promo_flag = 0 AND store_id IN (SELECT sid FROM br_st) "
+                   f"AND product_id IN (SELECT pid FROM br_pr)")
+    db.execute("CREATE INDEX temp.br_F_i ON br_F(pid, sid)")
+    acc = defaultdict(lambda: [0.0, 0])
+    npairs = 0
+    for pid, sid, r in db.execute("SELECT x.pid, x.sid, y.price / x.price FROM br_L x JOIN br_F y USING(pid, sid) "
+                                  "WHERE y.price / x.price BETWEEN ? AND ?", REL_BOUNDS):
+        net = snet.get(sid)
+        if net is None:
+            continue
+        e = acc[(pid, net)]
+        e[0] += math.log(r)
+        e[1] += 1
+        npairs += 1
+    for k in ("L", "F"):
+        db.execute(f"DROP TABLE br_{k}")
+    log.info("bridge %s -> %s: %d stores, %d store pairs, %d items, %.0fs", day_str(L), day_str(F), len(both), npairs, len(acc), time.time() - t)
+    return acc, npairs
 
 
 _CAT = {}
@@ -156,9 +233,70 @@ def make_clean(db):
 
 
 # ------------------------------------------------------------------ cost
+def top_of(c):
+    """Top-level category (child of 1) of category c."""
+    for _ in range(8):
+        par = _CAT.get(c, (None, None))[1]
+        if par in (None, 0, 1):
+            return c
+        c = par
+    return c
+
+
 def build_cost(db, meta):
     weeks = [r[0] for r in db.execute("SELECT DISTINCT day FROM nd ORDER BY day")]
+    W = len(weeks)
     widx = {d: i for i, d in enumerate(weeks)}
+    fresh, fshare, starts, uni = fresh_weeks(db, weeks)
+    i0 = fresh.index(True)
+    gaps = []  # (iL, iF): last fresh week, first fresh week after it
+    for i in range(i0 + 1, W):
+        if not fresh[i] and fresh[i - 1]:
+            j = next((k for k in range(i, W) if fresh[k]), None)
+            if j is not None:
+                gaps.append((i - 1, j))
+    log.info("fresh weeks %s; gaps %s", "".join("F" if f else "." for f in fresh), [(day_str(weeks[a]), day_str(weeks[b])) for a, b in gaps])
+    if len(gaps) != 1 or day_str(weeks[gaps[0][1]]) != LOW_COVERAGE_UNTIL:
+        raise SystemExit(f"STOP: expected one gap ending {LOW_COVERAGE_UNTIL}; got {[(day_str(weeks[a]), day_str(weeks[b])) for a, b in gaps]}")
+    snet = {sid: n for sid, n in db.execute("SELECT store_id, network_id FROM stores_dim WHERE network_id IS NOT NULL")}
+    categ = dict(db.execute("SELECT product_id, categ_id FROM pdim_fix"))
+    grp_of_top = {t: g[0] for g in GROUPS for t in g[2]}
+    grp_of = {pid: grp_of_top.get(top_of(c)) for pid, c in categ.items()}
+
+    # bridges across each gap, store level; frozen networks measured here
+    frozen, frozen_info, bridge_all = set(), {}, []
+    for iL, iF in gaps:
+        acc, npairs = bridge_items(db, weeks[iL], weeks[iF], starts, uni, snet)
+        per = defaultdict(lambda: [0, 0])
+        for (pid, net), (sl, c) in acc.items():
+            per[net][0] += 1
+            per[net][1] += abs(sl / c) < 1e-9
+        long_gap = weeks[iF] - weeks[iL] >= FROZEN_MIN_DAYS
+        for net, (n, u) in per.items():
+            frozen_info[net] = {"items": n, "unchanged": round(u / n, 4)}
+            if long_gap and u / n >= FROZEN_MIN_SHARE:
+                frozen.add(net)
+        bridge_all.append((iF, acc, npairs))
+        log.info("bridge unchanged share: %s", ", ".join(f"{nname(k)} {v['unchanged']:.1%} (n={v['items']})" for k, v in sorted(frozen_info.items(), key=lambda x: nname(x[0]))))
+    log.info("frozen networks (left out of all, groups, categories): %s", [nname(n) for n in frozen])
+    nonfrozen = lambda net: net not in frozen  # noqa: E731
+    bsum = defaultdict(lambda: [0.0, 0])  # (iF, series id) -> sum ln, items
+    bcat = {}
+    for iF, acc, _ in bridge_all:
+        for (pid, net), (sl, c) in acc.items():
+            l = sl / c
+            keys = [f"net:{net}"]
+            if nonfrozen(net):
+                keys.append("all")
+                if categ.get(pid) is not None:
+                    keys.append(f"cat:{categ[pid]}")
+                if grp_of.get(pid):
+                    keys.append(grp_of[pid])
+            for k in keys:
+                e = bsum[(iF, k)]
+                e[0] += l
+                e[1] += 1
+
     rows = db.execute(
         """SELECT b.day, b.network_id, p.categ_id, SUM(ln(b.p_med / a.p_med)), COUNT(*)
            FROM nd a JOIN nd b ON b.product_id = a.product_id AND b.network_id = a.network_id
@@ -166,32 +304,63 @@ def build_cost(db, meta):
            JOIN pdim_fix p ON p.product_id = a.product_id
            WHERE b.p_med / a.p_med BETWEEN ? AND ?
            GROUP BY 1, 2, 3""", REL_BOUNDS).fetchall()
-    W = len(weeks)
     allS, allN = [0.0] * W, [0] * W
     netS, netN = defaultdict(lambda: [0.0] * W), defaultdict(lambda: [0] * W)
     catS, catN = defaultdict(lambda: [0.0] * W), defaultdict(lambda: [0] * W)
+    grpS, grpN = defaultdict(lambda: [0.0] * W), defaultdict(lambda: [0] * W)
     cat_total = defaultdict(int)
-    for d, net, cat, s, n in rows:
+    for d, net, cat, sm, n in rows:
         i = widx[d]
-        allS[i] += s
-        allN[i] += n
-        netS[net][i] += s
+        netS[net][i] += sm
         netN[net][i] += n
-        catS[cat][i] += s
+        if not nonfrozen(net):
+            continue
+        allS[i] += sm
+        allN[i] += n
+        catS[cat][i] += sm
         catN[cat][i] += n
         cat_total[cat] += n
+        g = grp_of_top.get(top_of(cat))
+        if g:
+            grpS[g][i] += sm
+            grpN[g][i] += n
     top_cats = [c for c, _ in sorted(cat_total.items(), key=lambda x: -x[1])[:12]]
     cname = dict(db.execute("SELECT categ_id, name FROM categories_dim"))
-    series = [{"id": "all", "name": "Toate rețelele", "kind": "all", "v": chain(weeks, allS, allN, MIN_N_ALL), "n": allN,
-               "low": [n < LOW_ALL for n in allN]}]
+
+    def make(key, S, N, min_n, low_n, **meta_):
+        br = {iF: ((math.exp(bsum[(iF, key)][0] / bsum[(iF, key)][1]), bsum[(iF, key)][1])
+                   if bsum.get((iF, key)) and bsum[(iF, key)][1] >= min_n else None) for iF, _, _ in bridge_all}
+        v, nn = chain(weeks, S, N, min_n, fresh, br)
+        if any(x is None for x in br.values()):
+            log.warning("series %s: bridge below %d items, series stops after the gap", key, min_n)
+        out = {"v": v, "n": nn, "low": [n < low_n for n in nn], "bridge": {day_str(weeks[iF]): (round(x[0], 4) if x else None) for iF, x in br.items()},
+               "bridge_n": {day_str(weeks[iF]): (x[1] if x else 0) for iF, x in br.items()}, **meta_}
+        return out
+
+    series = [{"id": "all", "name": "Toate rețelele", "kind": "all", **make("all", allS, allN, MIN_N_ALL, LOW_ALL)}]
     for net in sorted(netS, key=lambda x: nname(x)):
-        series.append({"id": net, "name": nname(net), "kind": "network",
-                       "v": chain(weeks, netS[net], netN[net], MIN_N_SUB), "n": netN[net],
-                       "low": [n < LOW_SUB for n in netN[net]]})
+        series.append({"id": net, "name": nname(net), "kind": "network", **make(f"net:{net}", netS[net], netN[net], MIN_N_SUB, LOW_SUB),
+                       "frozen": net in frozen, "unchanged_over_gap": (frozen_info.get(net) or {}).get("unchanged")})
+    for g in GROUPS:
+        series.append({"id": g[0], "name": g[1], "kind": "group", **make(g[0], grpS[g[0]], grpN[g[0]], MIN_N_SUB, LOW_SUB)})
     for c in top_cats:
-        series.append({"id": f"cat{c}", "name": clabel(c), "kind": "category",
-                       "v": chain(weeks, catS[c], catN[c], MIN_N_SUB), "n": catN[c],
-                       "low": [n < LOW_SUB for n in catN[c]]})
+        series.append({"id": f"cat{c}", "name": clabel(c), "kind": "category", **make(f"cat:{c}", catS[c], catN[c], MIN_N_SUB, LOW_SUB)})
+
+    # official comparator (Eurostat HICP I25) for the groups
+    cpi = defaultdict(dict)
+    for coicop, period, idx in db.execute("SELECT coicop, period, index_value FROM official_cpi WHERE source='HICP' AND index_value IS NOT NULL"):
+        cpi[coicop][period] = idx
+    base_week = day_str(weeks[i0])
+    for q, g in zip([x for x in series if x["kind"] == "group"], GROUPS):
+        q["coicop"] = g[3]
+        if not g[3] or not cpi.get(g[3]):
+            continue
+        m0, m1 = base_week[:7], max(cpi[g[3]])
+        if m0 not in cpi[g[3]]:
+            continue
+        last_i = max((i for i in range(W) if q["v"][i] is not None and day_str(weeks[i])[:7] == m1), default=None)
+        q["official"] = {"coicop": g[3], "from": m0, "to": m1, "change": round(100 * (cpi[g[3]][m1] / cpi[g[3]][m0] - 1), 1)}
+        q["ours_same"] = None if last_i is None else round(q["v"][last_i] - 100, 1)
 
     # monthly fixed panel
     mon = defaultdict(dict)  # (product, net) -> {month: avg}
@@ -231,8 +400,14 @@ def build_cost(db, meta):
         "hicp": hicp,
         "baskets": baskets,
         "min_n": {"all": MIN_N_ALL, "sub": MIN_N_SUB}, "low_n": {"all": LOW_ALL, "sub": LOW_SUB},
-        "base_week": day_str(next(w for w in weeks if w >= (dt.date.fromisoformat(LOW_COVERAGE_UNTIL) - dt.date(2026, 1, 1)).days)),
-        "base_note": "Baza 100 = prima săptămână comparabilă a fiecărei serii, de la data de acoperire.",
+        "base_week": base_week,
+        "base_note": "Baza 100 = prima săptămână proaspătă; peste gol, nivelul urmează puntea (comparație directă).",
+        "fresh": fresh, "fresh_share": [round(x, 3) for x in fshare],
+        "gaps": [{"from": day_str(weeks[a]), "to": day_str(weeks[b])} for a, b in gaps],
+        "frozen": {nname(n): frozen_info[n] for n in frozen},
+        "frozen_since": next((day_str(weeks[max([i for i in range(1, W) if q["v"][i] is not None and q["v"][i - 1] is not None and q["v"][i] != q["v"][i - 1]] or [i0])])[:7]
+                              for q in series if q["id"] in frozen), None), "unchanged_over_gap": {nname(n): v for n, v in frozen_info.items()},
+        "groups": [{"id": g[0], "name": g[1], "coicop": g[3]} for g in GROUPS],
     }, series, months, fixed_idx
 
 
@@ -647,6 +822,22 @@ def sanity(series, months, fixed_idx, cost, retele_latest, cls, outdir):
     bi = cost["weeks"].index(cost["base_week"])
     ok = all(s["v"][bi] == 100.0 for s in series)
     lines.append(f"all series are 100.0 at base week {cost['base_week']}: {ok}")
+    wk = cost["weeks"]
+    lines.append("fresh weeks: " + "".join("F" if f else "." for f in cost["fresh"]) + f"  (base {cost['base_week']}, gap {cost['gaps']})")
+    lines.append("fresh share per week: " + " ".join(f"{x:.2f}" for x in cost["fresh_share"]))
+    for s_ in cost["series"]:
+        if s_["kind"] in ("all", "group", "network") and s_["bridge"]:
+            lines.append(f"bridge {s_['id']:11} {s_['name'][:28]:28} factor {s_['bridge']} n {s_['bridge_n']}" + (" FROZEN" if s_.get("frozen") else ""))
+    lines.append("unchanged share over the bridge: " + ", ".join(f"{k} {v['unchanged']:.2%} (n={v['items']})" for k, v in sorted(cost["unchanged_over_gap"].items())))
+    lines.append("frozen networks (left out of all, groups, categories): " + (", ".join(cost["frozen"]) or "none"))
+    a = next(s_ for s_ in cost["series"] if s_["id"] == "all")
+    v18, v23 = a["v"][wk.index("2026-05-18")], a["v"][wk.index("2026-11-23")]
+    lines.append(f"all 2026-05-18 -> 2026-11-23: {v18} -> {v23} = {100 * (v23 / v18 - 1):+.2f} %")
+    lines.append("min matched items in a fresh link, groups: " + ", ".join(f"{s_['name']} {min(n for n, f, p in zip(s_['n'], cost['fresh'], [False] + cost['fresh'][:-1]) if f and p)}" for s_ in cost["series"] if s_["kind"] == "group"))
+    for s_ in cost["series"]:
+        if s_["kind"] == "group":
+            o = s_.get("official")
+            lines.append(f"group {s_['name'][:30]:30} end {s_['v'][-1]}  official {o and (o['coicop'], o['from'], o['to'], o['change'])}  ours_same {s_.get('ours_same')}")
     # basket ranking vs camara.json
     try:
         cam = json.load(open(os.path.join(ROOT, "site", "data", "baskets", "camara.json"), encoding="utf-8"))["national"]
@@ -673,6 +864,8 @@ def sanity(series, months, fixed_idx, cost, retele_latest, cls, outdir):
     h = {r["period"]: r["mom"] for r in cost["hicp"].get("CP01", [])}
     h0 = {r["period"]: r["mom"] for r in cost["hicp"].get("CP00", [])}
     for a, b in zip(ms, ms[1:]):
+        if month_of(dt.date.fromisoformat(b + "-01").toordinal() - ORD0 - 1) != a:
+            continue  # month before is missing (gap)
         lines.append(f"MoM {b}: ours(chain)={100 * (cm[b] / cm[a] - 1):+.2f}%  HICP CP01={h.get(b)}  CP00={h0.get(b)}")
     if months and fixed_idx:
         for a, b, x, y in zip(months, months[1:], fixed_idx, fixed_idx[1:]):
@@ -716,7 +909,8 @@ def main():
     write(a.out, "variabilitate.json", var)
     write(a.out, "calitate.json", build_quality(db, meta, cost, ruleb))
     write(a.out, "meta.json", {"built_at": meta.get("built_at"), "source": os.path.basename(meta.get("source", "")),
-                               "last_day": day_str(maxend - 1), "low_coverage_until": LOW_COVERAGE_UNTIL, "limit_products": None if meta.get("limit_products") in (None, "None") else meta["limit_products"]})
+                               "last_day": day_str(maxend - 1), "low_coverage_until": LOW_COVERAGE_UNTIL,
+                               "gaps": cost["gaps"], "frozen": list(cost["frozen"]), "frozen_since": cost["frozen_since"], "limit_products": None if meta.get("limit_products") in (None, "None") else meta["limit_products"]})
     sanity(series, months, fixed_idx, cost, latest, cls, a.out)
 
 
