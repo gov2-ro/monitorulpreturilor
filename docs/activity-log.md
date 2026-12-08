@@ -4,6 +4,12 @@
 
 ## General
 
+### 2026-12-08 — Second upload; headline vs official inflation
+
+**Done:** Owner asked why the live headline said +0,9 % in seven months while inflation is "7 %". Compared with Eurostat HICP (`prc_hicp_minr`, updated 2026-12-01) and INS TEMPO (IPC102A). Uploaded with the owner's yes: release 20261208-2245-a6a00613b881 (1 data file changed, HTML stamped `?v=`). Live check: `app.js?v=…` in the HTML; headline "+0,3 % în două luni" (2026-10-05 → 2026-11-30).
+**Measured:** HICP all-items annual 2026-10 = 7,0 %; food (CP01) annual = 2,7 %; food 2026-04 → 2026-10 = −1,0 % (105,90 → 104,79). INS 2026-05..09: food goods −0,95 %, non-food +3,6 %, services +4,0 %. Our Oct ≈ +0,3 % vs HICP food Oct +0,6 %.
+**Decided:** The "7 %" is all-items and annual; it is not comparable with our grocery index. The old +0,9 % came from the stale `app.js` (Cloudflare cache), which ignored `base_week`. Added a backlog item to show the official food rate under the headline.
+
 ### 2026-12-08 — Upload; experimental disclaimer; Cloudflare cache trap
 
 **Done:** Owner asked for a disclaimer: an "experimental" badge next to the site name (links to the methods page) and one footer sentence on every page (d554f64). Uploaded with the owner's yes: release 20261208-1949-d554f644b1f6, 13 files changed, 1.06 MB sent. Live check: HTML, JSON (`base_week` 2026-10-05) and the privacy text are new. But `app.js` is old: Cloudflare caches .js and .css (`max-age=2592000`, `cf-cache-status: HIT`). HTML (max-age 600) and JSON (172800, DYNAMIC) are not cached at the edge.
