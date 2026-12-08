@@ -4,6 +4,12 @@
 
 ## General
 
+### 2026-12-08 — Review of the groups build; upload
+
+**Done:** Opus review of the Sonnet build. Two fixes (642fbe1): the Eurostat cell also shows our change for the same months (`ours_same`), because our "Schimbare" runs to Nov and Eurostat to Oct; frozen networks (`META.frozen`, Cora) no longer count as cheapest or dearest on "Pe scurt" and "Rețele". Copied the new `sanity.txt` into the site data. Uploaded with the owner's yes: release 20261208-2345-642fbe120651, 18 files, 1.03 MB sent. Live: headline "+1,1 % în șapte luni", "Pe grupe" table, Penny cheapest (96,7).
+**Measured:** Playwright at 1280 and 375 px on index, cost, retele: overflow 0 px, no console errors.
+**Decided:** Hide frozen networks only from cheapest/dearest, not from the dot plot (they keep a tooltip note), so the levels stay visible. On mobile the Eurostat cell wraps to many lines; accepted for now.
+
 ### 2026-12-08 — Index across the summer gap, food groups, sparklines (builder: Sonnet)
 
 **Done:** `analytics/build_json.py`: weekly freshness (>= 85 % of the 4,064 consumer stores with a posting start in `[d-7, d)`), chain inside fresh runs, store-level bridge across the gap, frozen-network rule, 11 food groups with Eurostat comparators (`fetch_official_cpi.py` now also stores CP0111-CP0119, CP012, CP021; one request, 286 rows). Site: sparklines with a dashed gap, "Pe grupe" table on `index.html`, gap hatch and dashed link in `lineChart` (`hatch` spans), groups in `cost.html`, new data-box sentences, `metodologie.html` terms. `docs/analytics-methods.md` updated. Not uploaded.
