@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, rng, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, META, rng, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -39,12 +39,14 @@ try {
   def("Indicele magazinului la rețelele cu prețuri copiate", "Folosim doar prețurile obișnuite citite direct sau confirmate, din ultimele 30 de zile. Împărțim prețul magazinului la mediana acelorași prețuri din magazinele rețelei și facem media geometrică pe produse. Magazinul are nevoie de cel puțin 50 de produse.", "un magazin cu 20 de produse din 1.000 cu 10 % mai scumpe și restul egale: indice 100,2.");
   def("Mărimea localității", "Grupăm magazinele după populația localității (UAT) la recensământul din 2021: sub 5.000, 5.000–20.000, 20.000–100.000, 100.000–300.000 și peste 300.000 de locuitori. Peste 300.000 este doar București.");
   def("Prețul unui produs într-o rețea", "Mediana prețurilor obișnuite din magazinele rețelei, în fiecare luni. Scoatem o rețea dacă prețul ei este sub 0,5 sau peste 2 ori mediana rețelelor în acea săptămână.");
+  def("Săptămână proaspătă", "O săptămână (luni) este proaspătă dacă cel puțin 85 % dintre magazine au avut un preț nou în cele 7 zile dinainte. Altfel, prețurile rămase de la o colectare veche par neschimbate, iar indicele ar rămâne plat.");
+  def("Punte peste gol", "Indicele se înlănțuie doar între săptămâni proaspete. Peste un gol (iunie–septembrie 2026) comparăm direct prețul obișnuit al aceluiași produs în același magazin, la ultima săptămână proaspătă dinainte și la prima de după. Exemplu: dacă în medie prețurile au crescut cu 0,5 % între 18 mai și 23 noiembrie, nivelul de după gol este nivelul de dinainte înmulțit cu 1,005.");
   def("Produs activ", "Un produs este activ într-un magazin dacă are un preț început și magazinul este încă citit. Sursa nu marchează dispariția unui produs, deci un produs scos de pe raft rămâne activ.");
   sec("Cum calculăm", dl);
 
   sec("Limite",
     callout("Limită:", "la Penny, Lidl, Kaufland și Supeco, prețurile unor magazine sunt copiate de la magazine-santinelă. Diferențele dintre magazinele acestor rețele sunt subestimate.", "wide"),
-    callout("Limită:", `înainte de ${dmy(lowUntil())}, colectarea a acoperit puține produse. Graficele din timp arată acea perioadă hașurat; o linie plată acolo înseamnă date lipsă.`, "wide"),
+    callout("Limită:", `între ${dmy(META.gaps?.[0]?.from || lowUntil())} și ${dmy(META.gaps?.[0]?.to || lowUntil())}, colectarea a acoperit puține magazine. Graficele din timp arată acea perioadă hașurat; linia întreruptă leagă capetele golului.`, "wide"),
     callout("Limită:", "o promoție este valabilă cel mult 60 de zile de la început. O promoție reală mai lungă este tăiată după 60 de zile.", "wide"),
     callout("Limită:", "sursa nu spune când un produs dispare dintr-un magazin. De aceea nu numărăm produsele scoase și nu măsurăm cât timp rămâne un produs într-o rețea.", "wide"),
     callout("Limită:", "sursa întoarce cel mult 50 de magazine pe răspuns, în ordinea prețului. Unde sunt peste 50 de magazine pe rază, magazinele cele mai scumpe pot lipsi. Pagina Geografie compară aceste zone cu restul.", "wide"),

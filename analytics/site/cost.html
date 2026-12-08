@@ -6,12 +6,12 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, applySel, lin, niceTicks, netColor, NETS, dom100, lowUntil, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, applySel, lin, niceTicks, netColor, NETS, dom100, gapSpans, gapText, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 try {
-  const c = await get("cost"), I = idxInfo(c), lowMs = date(lowUntil()).getTime();
+  const c = await get("cost"), I = idxInfo(c), gaps = gapSpans(c);
   const dir = I.change >= 0 ? "crescut" : "scăzut";
   main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`));
   main.append(chipRow());
@@ -20,8 +20,8 @@ try {
   // 1. index, all networks
   let e = sec("Indicele de preț, toate rețelele");
   chartCard(e, { title: "Indicele de preț", take: `Indicele este la ${fmt.d(I.last_v)}, față de 100 în ${dmy(I.first)}.`,
-    foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: acoperire redusă a colectării.`,
-    draw: (host, w) => lineChart(host, w, { x: I.x, series: [{ v: I.q.v, n: I.q.n, low: I.q.low, color: "var(--ink)", name: "Indice" }], h: 260, end: true, hatchTo: lowMs, label: "Indicele de preț, toate rețelele" }),
+    foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: lipsesc date (fără ${gapText(c)}); linia întreruptă leagă capetele ei.`,
+    draw: (host, w) => lineChart(host, w, { x: I.x, series: [{ v: I.q.v, n: I.q.n, low: I.q.low, color: "var(--ink)", name: "Indice" }], h: 260, end: true, hatch: gaps, label: "Indicele de preț, toate rețelele" }),
     tableNode: table(I.q.v.map((v, i) => ({ d: c.weeks[i], v, n: I.q.n[i] })).filter((r) => r.v != null), [["Săptămâna", (r) => dmy(r.d)], ["Indice", (r) => fmt.d(r.v), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]], { limit: 15 }) });
 
   // 2. per network: small multiples
@@ -32,49 +32,50 @@ try {
   const allV = nets.flatMap((q) => q.v), dm = dom100(allV);
   chartCard(e, { title: "Indicele fiecărei rețele", take: `${upN.name} are cea mai mare creștere (${fmt.sg(endV(upN) - 100)}); ${dnN.name}, cea mai mică (${fmt.sg(endV(dnN) - 100)}).`,
     foot: "Fiecare rețea are propria bază 100; graficul nu arată care rețea este mai ieftină (vezi pagina Rețele). Linia colorată este rețeaua din panou; celelalte opt sunt gri.",
-    draw: (host, w) => smallMultiples(host, w, { x: I.x, domain: dm, hatchTo: lowMs, h: 150,
-      items: nets.map((q) => ({ net: q.name, title: q.name, value: fmt.d(endV(q)),
+    draw: (host, w) => smallMultiples(host, w, { x: I.x, domain: dm, hatch: gaps, h: 150,
+      items: nets.map((q) => ({ net: q.name, title: q.name, value: q.frozen ? "preț neschimbat" : fmt.d(endV(q)),
         series: [...nets.filter((o) => o !== q).map((o) => ({ v: o.v, muted: true })), { v: q.v, n: q.n, low: q.low, color: netColor(q.name), name: q.name }] })) }),
     tableNode: table(nets.map((q) => ({ name: q.name, v: endV(q), n: q.n[q.n.length - 1] })), [["Rețea", (r) => r.name], ["Indice la zi", (r) => fmt.d(r.v), "n"], ["Produse comune (ultima săptămână)", (r) => fmt.n(r.n), "n"]]) });
 
-  // 3. per category
-  e = sec("Pe categorii");
-  const cats = c.series.filter((q) => q.kind === "category");
-  const [selLab, catSel] = select("cat", cats.map((q) => [q.id, q.name]), "Categorie: ");
-  const cc = chartCard(e, { title: "Indicele pe categorii", controls: [selLab], take: "", foot: "",
+  // 3. per food group
+  e = sec("Pe grupe de alimente");
+  const cats = c.series.filter((q) => q.kind === "group");
+  const [selLab, catSel] = select("cat", cats.map((q) => [q.id, q.name]), "Grupă: ");
+  const cc = chartCard(e, { title: "Indicele pe grupe", controls: [selLab], take: "", foot: "",
     draw: (host, w) => { const q = cats.find((z) => z.id === catSel.value);
-      lineChart(host, w, { x: I.x, series: [{ v: q.v, n: q.n, low: q.low, color: "var(--ink)", name: q.name }], h: 260, end: true, hatchTo: lowMs, label: "Indicele categoriei " + q.name }); },
-    tableNode: table(cats.map((q) => ({ name: q.name, v: endV(q), n: q.n[q.n.length - 1], first: c.base_week })), [["Categorie", (r) => r.name], ["Indice la zi", (r) => fmt.d(r.v), "n"], ["Baza 100 din", (r) => dmy(r.first)], ["Produse comune (ultima săptămână)", (r) => fmt.n(r.n), "n"]]) });
+      lineChart(host, w, { x: I.x, series: [{ v: q.v, n: q.n, low: q.low, color: "var(--ink)", name: q.name }], h: 260, end: true, hatch: gaps, label: "Indicele grupei " + q.name }); },
+    tableNode: table(cats.map((q) => ({ name: q.name, v: endV(q), n: q.n[q.n.length - 1], first: c.base_week })), [["Grupă", (r) => r.name], ["Indice la zi", (r) => fmt.d(r.v), "n"], ["Baza 100 din", (r) => dmy(r.first)], ["Produse comune (ultima săptămână)", (r) => fmt.n(r.n), "n"]]) });
   const catNote = () => { const q = cats.find((z) => z.id === catSel.value), ok = q.v.map((v, i) => (v != null ? q.n[i] : null)).filter((x) => x != null), nLow = q.low.filter((l, i) => l && q.v[i] != null).length;
-    const f = c.base_week;
+    const f = c.base_week, o = q.official, mm = (z) => monLong(date(z + "-01"));
     cc.setTake(`${q.name}: indicele este la ${fmt.d(endV(q))}, față de 100 în ${dmy(f)}.`);
-    cc.setFoot(`n = ${rng(ok)} produse comune pe săptămână · ${period(f, I.last)} · ${nLow} săptămâni cu sub ${fmt.n(c.low_n.sub)} produse comune sau în zona hașurată au acoperire redusă.`); };
+    cc.setFoot(`n = ${rng(ok)} produse comune pe săptămână · ${period(f, I.last)}${nLow ? ` · ${nLow} săptămâni cu sub ${fmt.n(c.low_n.sub)} produse comune` : ""}` + (o ? ` · Eurostat (${o.coicop}), ${mm(o.from)}–${mm(o.to)}: ${fmt.sg(o.change)}; la noi, în aceeași perioadă: ${fmt.sg(q.ours_same)}.` : "")); };
   catSel.onchange = () => { catNote(); cc.redraw(); }; catNote();
 
   // 4. monthly rhythm against official HICP
   e = sec("Ritm lunar față de inflația oficială");
-  const cm = c.chain_monthly, ms = Object.keys(cm).sort(), fx = c.fixed_panel;
+  const cm = c.chain_monthly, ms0 = Object.keys(cm).sort(), fx = c.fixed_panel, mn = (m, k) => { const d = new Date(date(m + "-01").getTime()); d.setUTCMonth(d.getUTCMonth() + k); return d.toISOString().slice(0, 7); };
+  const ms = []; for (let m = ms0[0]; m <= ms0.at(-1); m = mn(m, 1)) ms.push(m);   // every month; a month without data has no bar
   const cp = (k) => Object.fromEntries((c.hicp[k] || []).map((r) => [r.period, r.mom]));
   const h1 = cp("CP01"), h0 = cp("CP00");
-  const rows = ms.slice(1).map((m, i) => ({ m, chain: (cm[m] / cm[ms[i]] - 1) * 100, cp01: h1[m] ?? null, cp00: h0[m] ?? null,
-    fixed: fx.months.indexOf(m) > 0 ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
-  const lastBoth = [...rows].reverse().find((r) => r.cp01 != null);
+  const rows = ms.slice(1).map((m, i) => ({ m, chain: cm[m] && cm[ms[i]] ? (cm[m] / cm[ms[i]] - 1) * 100 : null, cp01: h1[m] ?? null, cp00: h0[m] ?? null,
+    fixed: fx.months.indexOf(m) > 0 && fx.months[fx.months.indexOf(m) - 1] === ms[i] ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
+  const lastBoth = [...rows].reverse().find((r) => r.cp01 != null && r.chain != null);
   const legend = h("div", { class: "chips" }, [h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--ink)" }), "Indicele nostru"]), h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--b2b)" }), "IAPC alimente"])]);
   chartCard(e, { title: "Variația lunară, în %", controls: [legend],
     take: `În ${monLong(date(lastBoth.m + "-01"))}: indicele nostru ${fmt.sg(lastBoth.chain)}; IAPC alimente ${fmt.sg(lastBoth.cp01)}.`,
-    foot: `Coșurile diferă: comparăm ritmul lunar, nu nivelul. IAPC: Eurostat (CP01, alimente); ultima lună nu are încă IAPC. Panou fix: ${fmt.n(fx.n_items)} perechi produs-rețea. Lunile hașurate au acoperire redusă a colectării.`,
+    foot: `Coșurile diferă: comparăm ritmul lunar, nu nivelul. IAPC: Eurostat (CP01, alimente); ultima lună nu are încă IAPC. Panou fix: ${fmt.n(fx.n_items)} perechi produs-rețea. Lunile hașurate: lipsesc date.`,
     draw: (host, w) => {
       const phone = w < 640, H = 240, m = { l: 40, r: 8, t: 10, b: 26 }, vals = rows.flatMap((r) => [r.chain, r.cp01]).filter((v) => v != null);
       const lo = Math.min(0, Math.floor(Math.min(...vals) * 2) / 2 - 0.5), hi = Math.max(0.5, Math.ceil(Math.max(...vals) * 2) / 2);
       const Y = lin(lo, hi, H - m.b, m.t), gw = (w - m.l - m.r) / rows.length, bw = Math.min(26, gw / 2 - 4), svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": "Variația lunară" });
       for (const v of niceTicks(lo, hi, 5)) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v), class: "grid" }), txt(m.l - 6, Y(v) + 4, fmt.d(v, 1), "tk", { "text-anchor": "end" }));
       rows.forEach((r, i) => {
-        const cx = m.l + gw * (i + 0.5), low = date(r.m + "-01").getTime() < lowMs;
+        const cx = m.l + gw * (i + 0.5), low = !cm[r.m] || !cm[ms[i]];
         if (low) svg.append(s("rect", { x: cx - gw / 2, y: m.t, width: gw, height: H - m.b - m.t, fill: "url(#hatch)", opacity: 0.55 }));
         svg.append(txt(cx, H - 8, mon(date(r.m + "-01")), "tk", { "text-anchor": "middle" }));
         [[r.chain, "var(--ink)", -1, "Indicele nostru"], [r.cp01, "var(--b2b)", 1, "IAPC alimente"]].forEach(([v, col, sd, nm]) => {
           if (v == null) return;
-          const x = cx + (sd < 0 ? -bw - 1 : 1), y0 = Y(0), y1 = Y(v), tipL = [monLong(date(r.m + "-01")), `${nm}: ${fmt.sg(v, 1)}`, low ? "acoperire redusă" : ""].filter(Boolean);
+          const x = cx + (sd < 0 ? -bw - 1 : 1), y0 = Y(0), y1 = Y(v), tipL = [monLong(date(r.m + "-01")), `${nm}: ${fmt.sg(v, 1)}`, low ? "lipsesc date" : ""].filter(Boolean);
           svg.append(s("rect", { x, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), fill: col, tip: tipL }));
           if (!phone) svg.append(txt(x + bw / 2, v >= 0 ? y1 - 4 : y1 + 14, fmt.d(v, 1), "tk hv", { "text-anchor": "middle" }));
         });
@@ -94,7 +95,7 @@ try {
       for (const b of B) {
         const x = b.series.map((r) => date(r[0]).getTime()), v = b.series.map((r) => r[1]), med = [...v].sort((p, q) => p - q)[v.length >> 1];
         const p = h("div", { class: "mini" }, [h("h4", {}, [h("span", { style: "color:var(--ink)", text: b.name }), h("span", { text: `${b.items_total} articole` })])]); grid.append(p);
-        lineChart(p, pw, { x, series: [{ v, name: b.name, color: "var(--ink)" }], domain: [med * 0.85, med * 1.15], h: 150, compact: true, end: true, hatchTo: lowMs, fmtV: (z) => fmt.d(z, 1) + " lei" });
+        lineChart(p, pw, { x, series: [{ v, name: b.name, color: "var(--ink)" }], domain: [med * 0.85, med * 1.15], h: 150, compact: true, end: true, hatch: gaps, fmtV: (z) => fmt.d(z, 1) + " lei" });
       }
       const bar = h("div", { class: "ctl", style: "margin-top:24px" }, [bLab]); host.append(bar);
       const b = bk(), rowsN = b.per_network_latest.filter((r) => r.cost_week != null).map((r) => ({ name: r.network, v: r.cost_week, n: r.items_common, color: netColor(r.network), tip: [r.network, `${fmt.d(r.cost_week, 2)} lei pe săptămână`, `n = ${r.items_common} din ${r.items_total} articole comparate`, `găsite: ${r.items_found} din ${r.items_total}`] }));

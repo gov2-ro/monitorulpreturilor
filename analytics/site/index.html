@@ -6,25 +6,31 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, lowUntil, period, rng, idxInfo, levelRows, levelDomain, changeMonths, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, gapSpans, gapText, sparkline, mon, period, rng, idxInfo, levelRows, levelDomain, changeMonths, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
   const [cost, ret, mag, vr, prd, geo, av] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate"), get("produse"), get("geografie"), get("disponibilitate")]);
   const I = idxInfo(cost), rows = levelRows(ret), lo = rows[0], hi = rows[rows.length - 1];
   const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
-  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`, `${rows.length} rețele · ${fmt.n(I.ns[I.ns.length - 1])} de produse comune`));
+  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`, `${rows.length} rețele · ${fmt.n(I.ns[I.ns.length - 1])} de produse comune · fără ${gapText(cost)}`));
   const k = h("div", { class: "kpis" }, [
     kpi("Schimbarea indicelui", fmt.sg(I.change), period(I.first, I.last)),
     kpi("Cea mai ieftină rețea", fmt.d(lo.v), `${lo.name}, față de mediana 100 · n = ${fmt.n(lo.n)}`),
     kpi("Cea mai scumpă rețea", fmt.d(hi.v), `${hi.name}, față de mediana 100 · n = ${fmt.n(hi.n)}`),
     kpi("Distanța dintre ele", fmt.d(hi.v - lo.v) + " puncte", "pe produse comune")]);
   main.append(k);
+  const GR = [I.q, ...cost.series.filter((q) => q.kind === "group")].map((q) => { const i = idxInfo(cost, q.id); return { q, ch: i.change, n: q.n[i.iL] }; });
+  GR.sort((a, b) => (a.q.id === "all" ? -1 : b.q.id === "all" ? 1 : b.ch - a.ch));
+  const offT = (o) => (o ? `Eurostat ${mon(date(o.from + "-01"))}–${mon(date(o.to + "-01"))}: ${fmt.sg(o.change)}` : "");
+  main.append(section("Pe grupe", h("p", { class: "foot", text: `Schimbarea față de ${dmy(I.first)}; linia întreruptă: lipsesc date.` }),
+    h("div", { class: "plot" }, table(GR.map((g) => ({ name: g.q.id === "all" ? "Toate" : g.q.name, q: g.q, ch: g.ch, n: g.n })),
+      [["Grupa", (r) => r.name], ["Evoluție", (r) => sparkline(r.q.v, 120, 24)], ["Schimbare", (r) => fmt.sg(r.ch), "n"], ["Eurostat", (r) => `<small>${offT(r.q.official)}</small>`], ["Produse", (r) => fmt.n(r.n), "n"]]))));
   const grid = h("div", { style: "display:grid;gap:24px;grid-template-columns:minmax(0,1fr)" }); main.append(grid);
   const x = I.x, pr = { v: I.q.v, n: I.q.n, color: "var(--ink)", name: "Indice" };
   chartCard(grid, { title: "Indicele de preț", take: `Indicele este la ${fmt.d(I.last_v)}, față de 100 în prima săptămână comparabilă.`,
-    foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: acoperire redusă a colectării.`,
-    draw: (host, w) => lineChart(host, w, { x, series: [pr], h: 260, end: true, hatchTo: date(lowUntil()).getTime(), label: "Indicele de preț" }),
+    foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: lipsesc date.`,
+    draw: (host, w) => lineChart(host, w, { x, series: [pr], h: 260, end: true, hatch: gapSpans(cost), label: "Indicele de preț" }),
     tableNode: table(I.q.v.map((v, i) => ({ d: cost.weeks[i], v, n: I.q.n[i] })).filter((r) => r.v != null), [["Săptămâna", (r) => dmy(r.d)], ["Indice", (r) => fmt.d(r.v, 1), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]], { limit: 15 }) });
   const dom = levelDomain(rows);
   chartCard(grid, { title: "Nivelul rețelelor", take: `${lo.name} este cu ${fmt.d(100 - lo.v, 0)} % sub mediană; ${hi.name} cu ${fmt.d(hi.v - 100, 0)} % peste.`.replace(/(\d) %/g, "$1 %"),

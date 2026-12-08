@@ -229,7 +229,7 @@ export function dom100(vals) {
 }
 
 // ---------- time line chart ----------
-// o: {x:[ms], series:[{v,n,low,color,net,muted,name}], h, domain, hatchTo(ms), end:true, compact, zero, fmtV, ref, yFmt}
+// o: {x:[ms], series:[{v,n,low,color,net,muted,name}], h, domain, hatchTo(ms), hatch:[[ms,ms]] (gaps: hatched, dashed link), end:true, compact, zero, fmtV, ref, yFmt}
 export function lineChart(host, w, o) {
   const phone = w < 640, H = o.h || 260;
   const fv = o.fmtV || ((v) => fmt.d(v, 1));
@@ -252,6 +252,12 @@ export function lineChart(host, w, o) {
     const bw = xe - m.l, lab = o.compact ? "" : bw > 190 ? "acoperire redusă a colectării" : bw > 110 && !o.compact ? "acoperire redusă" : "";
     if (lab) svg.append(s("rect", { x: m.l + 6, y: m.t + 4, width: lab.length * 6.4 + 8, height: 18, fill: "var(--surface)" }), txt(m.l + 10, m.t + 17, lab, "lbl"));
   }
+  for (const [g0, g1] of o.hatch || []) {
+    if (g1 <= x0 || g0 >= x1) continue;
+    const xa = X(Math.max(g0, x0)), xb = X(Math.min(g1, x1));
+    svg.append(s("rect", { x: xa, y: m.t, width: Math.max(0, xb - xa), height: H - m.b - m.t, fill: "url(#hatch)", opacity: 0.55 }));
+    if (!o.compact && xb - xa > 150) svg.append(s("rect", { x: xa + 6, y: m.t + 4, width: 138, height: 18, fill: "var(--surface)" }), txt(xa + 10, m.t + 17, "lipsesc date", "lbl"));
+  }
   // y grid
   for (const v of yt) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v), class: "grid" }), txt(m.l - 6, Y(v) + 4, yl(v), "tk", { "text-anchor": "end" }));
   if (!o.zero && !o.noRef && dom[0] < 100 && dom[1] > 100) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(100), y2: Y(100), class: "axl" }));
@@ -263,9 +269,17 @@ export function lineChart(host, w, o) {
   ticks.forEach((d, i) => { if (i % k === 0) svg.append(txt(X(d.getTime()), H - 6, mon(d), "tk", { "text-anchor": "middle" })); });
   // lines
   for (const q of o.series) {
-    let d = "";
-    q.v.forEach((v, i) => { if (v == null) { return; } d += (i && q.v[i - 1] != null ? "L" : "M") + X(o.x[i]).toFixed(1) + " " + Y(v).toFixed(1); });
-    svg.append(s("path", { d, class: "ln", stroke: q.muted ? "var(--muted-series)" : q.color || "var(--ink)", "stroke-width": q.muted ? 1.5 : 2, "data-net": q.net }));
+    let d = "", dd = "", prev = -1;
+    const stroke = q.muted ? "var(--muted-series)" : q.color || "var(--ink)", sw = q.muted ? 1.5 : 2;
+    q.v.forEach((v, i) => {
+      if (v == null) { return; }
+      const px = X(o.x[i]).toFixed(1) + " " + Y(v).toFixed(1);
+      d += (prev >= 0 && prev === i - 1 ? "L" : "M") + px;
+      if (prev >= 0 && prev < i - 1 && (o.hatch || []).some(([g0, g1]) => o.x[prev] <= g0 && o.x[i] >= g1)) dd += "M" + X(o.x[prev]).toFixed(1) + " " + Y(q.v[prev]).toFixed(1) + "L" + px;
+      prev = i;
+    });
+    svg.append(s("path", { d, class: "ln", stroke, "stroke-width": sw, "data-net": q.net }));
+    if (dd) svg.append(s("path", { d: dd, class: "ln", stroke, "stroke-width": sw, "stroke-dasharray": "4 3", "data-net": q.net }));
   }
   const ri = [...prim.v].reverse().findIndex((v) => v != null), last = prim.v.length - 1 - ri;
   if (ri >= 0) {
@@ -304,7 +318,7 @@ export function smallMultiples(host, w, o) {
   for (const it of o.items) {
     const p = h("div", { class: "mini", "data-net": it.net }, [h("h4", {}, [h("span", { class: "lbl", style: "color:var(--ink)", text: it.title }), h("span", { text: it.value || "" })])]);
     grid.append(p);
-    lineChart(p, pw, { ...o.opts, series: it.series, compact: true, h: o.h || 150, x: o.x, domain: it.domain || o.domain, zero: o.zero, hatchTo: o.hatchTo, end: false, fmtV: it.fmtV || o.opts?.fmtV });
+    lineChart(p, pw, { ...o.opts, series: it.series, compact: true, h: o.h || 150, x: o.x, domain: it.domain || o.domain, zero: o.zero, hatchTo: o.hatchTo, hatch: o.hatch, end: false, fmtV: it.fmtV || o.opts?.fmtV });
   }
 }
 
@@ -404,8 +418,10 @@ export function sparkline(vals, wd = 80, ht = 20) {
   if (pts.length < 2) return "";
   const lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
   const X = lin(0, vals.length - 1, 2, wd - 4), Y = lin(lo, hi === lo ? lo + 1 : hi, ht - 3, 3);
-  const l = pts[pts.length - 1];
-  return `<svg width="${wd}" height="${ht}" viewBox="0 0 ${wd} ${ht}" aria-hidden="true"><path d="${pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="var(--ink)" stroke-width="1.5"/><circle cx="${X(l[0]).toFixed(1)}" cy="${Y(l[1]).toFixed(1)}" r="2.5" fill="var(--ink)"/></svg>`;
+  const l = pts[pts.length - 1], xy = (p) => X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1);
+  let d = "", dd = "";   // solid path breaks at a missing value; a dashed segment bridges the gap
+  pts.forEach((p, i) => { const q = pts[i - 1]; if (q && p[0] > q[0] + 1) { d += "M" + xy(p); dd += "M" + xy(q) + "L" + xy(p); } else d += (i ? "L" : "M") + xy(p); });
+  return `<svg width="${wd}" height="${ht}" viewBox="0 0 ${wd} ${ht}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>${dd ? `<path d="${dd}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 2" opacity="0.6"/>` : ""}<circle cx="${X(l[0]).toFixed(1)}" cy="${Y(l[1]).toFixed(1)}" r="2.5" fill="var(--ink)"/></svg>`;
 }
 export const select = (id, opts, label) => {
   const el = h("select", { id }, opts.map(([v, t]) => h("option", { value: v, text: t })));
@@ -414,6 +430,9 @@ export const select = (id, opts, label) => {
 
 // ---------- shared derivations (every sentence comes from the JSON) ----------
 export const lowUntil = () => META.low_coverage_until || "2026-09-28";
+// gaps of the weekly index (cost.json): spans in ms for lineChart, text for titles and the data box
+export const gapSpans = (c) => (c.gaps || []).map((g) => [date(g.from).getTime(), date(g.to).getTime()]);
+export const gapText = (c) => (c.gaps || []).map((g) => { const a = date(g.from), b = date(g.to), m0 = new Date(a.getTime() + 7 * 864e5), m1 = new Date(b.getTime() - 7 * 864e5); return `${mon(m0)}–${mon(m1)}`; }).join(", ");
 export const period = (a, b) => (a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${dmy(b)}` : `${dmy(a).slice(0, 5)}–${dmy(b)}`);
 export const rng = (arr) => `${fmt.n(Math.min(...arr))}–${fmt.n(Math.max(...arr))}`;
 export function idxInfo(cost, id = "all") {
@@ -473,7 +492,7 @@ export function dataBox(extra = {}) {
   const f = location.pathname.split("/").pop() || "index.html", b = BOX[f] || ["", "", []], x = { ...extra };
   b[2] = [...b[2], "Doar alimente și băuturi din supermarketuri.",
     ...(CATP.includes(f) && META.n_categ_fixed ? [`Categoria este corectată pentru ${fmt.n(META.n_categ_fixed)} de produse (vin, bere, ciocolată, cafea, gumă), după reguli pe nume; categoria sursei rămâne în date.`] : []),
-    ...(["index.html", "cost.html"].includes(f) ? [`Până la ${dmy(lowUntil())} colectarea a acoperit puține magazine: zona hașurată. Cifrele din titlu și baza 100 încep la această dată.`] : []),
+    ...(["index.html", "cost.html"].includes(f) && META.gaps?.length ? [`${META.gaps.map((g) => `Între ${dmy(g.from)} și ${dmy(g.to)}`).join(", ")} colectarea a acoperit puține magazine: zona hașurată, fără date.`, "Peste gol comparăm direct prețurile din aceleași magazine, la capetele golului.", ...(META.frozen?.length ? [`${META.frozen.join(", ")} nu intră în indice: prețurile ei nu s-au schimbat din ${monLong(date(META.frozen_since + "-01"))}.`] : []), "Pe grupe, Eurostat arată variații mai mari decât ale noastre în aceeași perioadă; nu știm încă de ce."] : []),
     ...(LOWN.includes(f) ? [`O celulă cu mai puțin de ${LOW_N} produse este gri și are mențiunea «date puține»; nu intră în titluri și în «cel mai ieftin».`] : [])].filter((t, i, a) => a.indexOf(t) === i);
   const rows = [["Rezultat", x.rez || b[0]], ["Data", META.last_day ? "ultima observație: " + dmy(META.last_day) : "–"],
     ["Acoperire", x.acop || (META.n_stores ? `${fmt.n(META.n_stores)} magazine, ${META.n_networks} rețele, ${fmt.n(META.n_products)} produse (${fmt.n(META.n_panel)} în cel puțin două rețele)` : "–")],
