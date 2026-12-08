@@ -4,6 +4,18 @@
 
 ## General
 
+### 2026-12-08 — Swap check; retention.lock order
+
+**Done**
+- Checked geana `prices.db` = the merged DB: 67,399,765 rows, max id 1,107,027,046, max fetched_at 2026-12-05T00:00:50.
+- Backlog: the retention.lock line now says that the VPS delta pull must finish before the lock goes.
+
+**Hard**
+- Wrong turn: session mp-local-0512 started a second copy to geana after the owner's yes, but another session had done the swap at 2026-12-07 22:58. Cause: a stale `ls` from before that swap. I stopped the copy after 4.0 GB and removed the partial `prices.db.merged-2026-12-05`. Nothing else changed.
+
+**Decided**
+- Order for the lock: pull, then delete. `retention.py` cuts on `price_date` with `max_id` = MAX(id) at run time, so the first `--apply` also deletes new rows with an old `price_date`. Deleting the lock first would leave those rows only in the VPS archive files.
+
 ### 2026-12-08 — Update cycle: `analytics/update.sh` (VPS delta -> full DB -> site)
 
 **Done:** `analytics/update.sh` with 5 stages (`export`, `merge`, `verify`, `refresh`, `geana`), `--from`/`--to`, `--src-local`, `--debug`, dry run unless `--go`. `merge_vps_snapshot.py` now handles an empty `prices_current` source and a delta table `pc_lca` (3 columns; moves `last_checked_at` forward in product windows). `data/update/` in `.gitignore`; "Actualizare" in `docs/analytics-methods.md` rewritten. The VPS was not contacted.
