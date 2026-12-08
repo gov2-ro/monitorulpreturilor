@@ -7,7 +7,9 @@
 # Stages: export merge verify refresh geana
 #   export   Read only the new rows from the VPS (read-only, short windows, nothing written on the
 #            VPS) into data/update/vps-delta-<date>.db on the Mac. --src-local PATH reads a local
-#            SQLite file instead of the VPS (tests).
+#            SQLite file instead of the VPS (tests). It also copies the VPS retention archives of
+#            every run since the cut into data/update/archive/ (kept) and restores them into
+#            vps-delta-<date>-archive.db: retention deletes some new ids before the next pull.
 #   merge    merge_vps_snapshot.py into the full DB. Dry run unless --go.
 #   verify   quick_check, delta keys missing in the target (must be 0), max(fetched_at), counts.
 #   refresh  analytics/refresh.sh --src <full DB>. The deploy there is a dry run, never --deploy.
@@ -61,6 +63,7 @@ tgt_rw() { sqlite3 -readonly "$target" "$1"; }
 
 mkdir -p data/update
 [[ -n "$delta" ]] || delta="data/update/vps-delta-$(date +%F).db"
+archive_db="${delta%.db}-archive.db"   # rows that VPS retention already deleted (see export_archives)
 
 check_target_closed() {
   local open; open=$(lsof "$target" "$target-wal" 2>/dev/null | tail -n +2 || true)
@@ -97,6 +100,40 @@ export_window() {
     echo "COMMIT;" ) | sqlite3 -bail "$part"
   n=$(sqlite3 "$part" "SELECT COUNT(*) FROM $table")
   log "  $table: $(( $(date +%s) - t0 ))s, delta now $n rows"
+}
+
+# export_archives <run id YYYYMMDDTHHMM>: VPS retention deletes rows with an old price_date the day
+# after they arrive (for example sentinel re-inserts), so some new ids exist only in the retention
+# archives data/archive/prices-YYYY-MM.<run>.sql.gz. Copy the files of every run since the cut into
+# <delta dir>/archive/ (kept: they are the only copy of those rows) and restore them into one DB.
+# A file holds CREATE TABLE IF NOT EXISTS + INSERT OR IGNORE, so a re-load is harmless.
+export_archives() {
+  local since_run=$1 dir files f sdir="" adb="$archive_db.part"
+  dir="$(dirname "$delta")/archive"
+  mkdir -p "$dir"; rm -f "$adb" "$archive_db"
+  if [[ -n "$src_local" ]]; then
+    sdir="$(dirname "$src_local")/archive"
+    [[ -d "$sdir" ]] || { log "  archives: none ($sdir does not exist)"; return 0; }
+    files=$(cd "$sdir" && ls prices-*.sql.gz 2>/dev/null || true)
+  else
+    files=$(ssh -C -o BatchMode=yes -o ConnectTimeout=15 "$VPS_SSH" "cd '$VPS_DATA/archive' && ls prices-*.sql.gz" 2>/dev/null) \
+      || die "VPS archive listing failed"
+  fi
+  # prices-2026-10.20261206T1200.sql.gz -> field 2 is the run id
+  files=$(echo "$files" | awk -F. -v s="$since_run" 'NF == 4 && $2 >= s')
+  [[ -n "$files" ]] || { log "  archives: no retention run since $since_run"; return 0; }
+  log "  archives: $(echo "$files" | wc -l | tr -d ' ') files from retention runs since $since_run"
+  if [[ -n "$src_local" ]]; then
+    echo "$files" | rsync -a --ignore-existing --files-from=- "$sdir/" "$dir/"
+  else
+    echo "$files" | rsync -a -z --ignore-existing --files-from=- -e "ssh -o BatchMode=yes" \
+      "$VPS_SSH:$VPS_DATA/archive/" "$dir/" 2>/dev/null || die "VPS archive copy failed"
+  fi
+  while read -r f; do
+    gzip -cd "$dir/$f" | sqlite3 -bail "$adb" || die "restore of $dir/$f failed"
+  done <<< "$files"
+  mv -f "$adb" "$archive_db"
+  log "  archive DB ready: $archive_db, $(sqlite3 "$archive_db" 'SELECT COUNT(*) FROM prices') rows"
 }
 
 stage_export() {
@@ -147,6 +184,8 @@ stage_export() {
     export_window pc_lca "SELECT product_id, store_id, last_checked_at FROM prices_current WHERE product_id >= $pa AND product_id < $pa + $pstep AND COALESCE(last_checked_at,'') > '$cut' AND COALESCE(last_changed_at,'') <= '$cut' AND COALESCE(first_seen_at,'') <= '$cut' AND last_changed_at IS NOT NULL AND first_seen_at IS NOT NULL;" nohdr
   done
   sqlite3 "$part" "PRAGMA journal_mode=DELETE" >/dev/null
+  # 5. retention archives of every run since the cut (rows already deleted on the VPS)
+  export_archives "${cut:0:4}${cut:5:2}${cut:8:2}T${cut:11:2}${cut:14:2}"
   mv -f "$part" "$delta"
   log "delta ready: $delta ($(du -h "$delta" | cut -f1)); prices $(sqlite3 "$delta" 'SELECT COUNT(*) FROM prices'), prices_current full $(sqlite3 "$delta" 'SELECT COUNT(*) FROM prices_current') + narrow $(sqlite3 "$delta" 'SELECT COUNT(*) FROM pc_lca')"
 }
@@ -165,7 +204,8 @@ stage_merge() {
   (( go )) && flag="--apply"
   log "merge $([[ -n $flag ]] && echo APPLY || echo 'DRY RUN') (since-id $since, gas $gas_since, target volume ${tfree} GB free)"
   mkdir -p data/update
-  "$py" merge_vps_snapshot.py --target "$target" --source "$delta" --since-id "$since" \
+  local arch=(); [[ -f "$archive_db" ]] && arch=(--archive "$archive_db")
+  "$py" merge_vps_snapshot.py --target "$target" --source "$delta" ${arch[@]+"${arch[@]}"} --since-id "$since" \
         --gas-since-id "$gas_since" --min-free-gb 2 $flag | tee "data/update/merge-$(date +%F).log"
   if (( ! go )); then
     log "dry run: nothing was merged. Add --go to merge, verify and refresh."
@@ -192,6 +232,11 @@ stage_verify() {
     SELECT 'pc_differs', COUNT(*) FROM d.prices_current s JOIN main.prices_current t USING (product_id, store_id) WHERE t.price IS NOT s.price OR t.last_checked_at IS NOT s.last_checked_at;
     SELECT 'pc_lca_missing', COUNT(*) FROM d.pc_lca s WHERE NOT EXISTS (SELECT 1 FROM main.prices_current t WHERE t.product_id=s.product_id AND t.store_id=s.store_id);
     SELECT 'pc_lca_behind', COUNT(*) FROM d.pc_lca s JOIN main.prices_current t USING (product_id, store_id) WHERE COALESCE(t.last_checked_at,'') < COALESCE(s.last_checked_at,'');")
+  if [[ -f "$archive_db" ]]; then
+    r="$r
+$(sqlite3 -readonly "$target" "ATTACH '$archive_db' AS a;
+    SELECT 'archive_missing', COUNT(*) FROM a.prices s WHERE NOT EXISTS (SELECT 1 FROM main.prices t WHERE t.product_id=s.product_id AND t.store_id=s.store_id AND t.price_date=s.price_date);")"
+  fi
   echo "$r" | sed 's/^/  /'
   echo "$r" | awk -F'|' '$2 != 0 {bad=1} END {exit bad}' || die "verify found missing or differing rows (above); the refresh did not run"
   local dmax tmax

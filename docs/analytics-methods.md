@@ -122,3 +122,5 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Limit: `prices` rows with an old id are not re-read, so their `last_checked_at` does not move. The analytics read `prices_current` for freshness; the `prices` column is history only.
 - Guards: `/` needs 8 GB; the target volume needs delta size x 3 + 2 GB; nothing may hold the target open (`lsof`); a window or a stage stops when `/` falls below 8 GB.
 - Rebuild only: `analytics/refresh.sh --src PATH [--from STAGE] [--deploy] [--debug]` (stages `panel`, `cpi`, `l3_scan`, `l3_posts`, `l3_attr`, `l3_categ`, `json`, `geo_scan`, `geo_derive`, `json_l2`, `json_l3`, `deploy`). `--deploy` adds `--go` (real upload): use it only with the owner's yes.
+- Retention archives: VPS retention deletes rows with an old `price_date` a day after they arrive, so some new ids exist only in `data/archive/prices-YYYY-MM.<run>.sql.gz` on the VPS. The export stage copies the files of every run since the cut into `data/update/archive/` (kept on the Mac: the only copy of those rows) and merges them with `--archive`. Verify checks `archive_missing` = 0.
+

@@ -4,6 +4,12 @@
 
 ## General
 
+### 2026-12-08 — update.sh: merge the VPS retention archives too
+
+**Done**: `analytics/update.sh` export stage pulls the `prices-*.<run>.sql.gz` files of every retention run since the cut (target tail time − 1 day), restores them into one archive DB, and the merge passes it with `--archive`. Verify adds `archive_missing`. The files stay in `data/update/archive/`.
+**Hard**: found by mp-local-0512 with facts from mp-vps-0812. Retention removed its stale lock itself on 2026-12-05 20:29 and runs `--apply` daily. 274,490 rows with id > 1,107,027,046 already exist only in the 12-06 and 12-07 archives. The id-delta export alone would lose them. My notes that the lock still blocked retention were wrong.
+**Decided**: select runs by run id ≥ cut, not by "files not pulled yet": no local state to lose, and a re-load is harmless (INSERT OR IGNORE, key match in the merge). The first real pull (cut 2026-12-04) includes the 20261205T2029 run, which came after the 12-05 dump. Test: synthetic pair with 3 archive files: 3,000 archive-only rows merged, the older run skipped, a rerun +0.
+
 ### 2026-12-08 — Swap check; retention.lock order
 
 **Done**
