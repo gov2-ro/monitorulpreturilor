@@ -25,6 +25,23 @@
 
 ---
 
+### 2026-12-08 — Analytics corrections: index start, first basket week, Cora promo depth, Mega jump
+
+**Done**
+- Item 1 (index flat Jun–Sep). Measured: matched items per week are stable from 2026-05-04 (58 k to 69 k), so they do not show the gap: carried prices still match. The share of stores with a posting in the week does: 8-26 % for 2026-08-31 to 2026-09-21, 28-80 % in Jun-Aug, at least 88 % from the week of 2026-09-28. Fix: `LOW_COVERAGE_UNTIL` = 2026-10-05; the chain keeps all weeks, base 100 at 2026-10-05 (`base_week` in `cost.json`); `idxInfo` and the category table use it; the two "Atenție" callouts moved into the data box. All index: +0.9 % over 2026-04-27 to 2026-11-30 before (100.0 to 100.9); +0.3 % from 2026-10-05 after (100.0 to 100.3).
+- Item 4 (Mega +1.5 %). Measured: Mega items changed per week 37-90 (of about 6,400) in Jul-Sep, 2,860 (43 %, 2,123 up) in the week of 2026-10-05; Mega stores with a posting: 3 % for 2026-08-31 to 2026-09-21. Postings start on 2026-09-28 285 k, 2026-09-29 1.05 M (about 1 k a day before). Cause: the first full re-fetch lands after the Monday 09-28 state, so the link 09-28 to 10-05 holds months of catch-up. Same step in Auchan (-0.6), Supeco (-0.5). No separate rule: the 10-05 base removes the link from the headline. Examples (10.09 to 17.49 lei, id 1392718; 1195028, 11.99 to 19.99; 1093785, 7.99 to 12.99). Mega since base: 100.0 to 100.6 (before: 101.3 to 103.4).
+- Item 2 (first basket week). Measured: week 2026-04-20 has 5-7 networks (no Cora, Kaufland; Lidl 3-4, Supeco 1 of 8-11 items); 2026-04-27 has all 9. Fix: a basket series starts at the first week in which every ranked network has at least 80 % (`BASKET_MIN_COV`) of the items it has in the latest week. All four start at 2026-04-27: Camara 81.74 (04-20) was 75.41; the 5-10 % step is gone for the Student, Copt and Sarbatori baskets. Camara still drops 3.9 % to 05-04: a real Cora coffee price (22.09 to 16.29 lei).
+- Item 3 (Cora promo depth). Measured on `postings`: Cora promo starts after a regular posting: 28 % ratio above 1.2, 19 % below 0.4 (prices such as 1804.9 lei or 55.8 for 6.69; pack or unit-price basis); the flag clears (median promo 3 days). Carrefour: 25 % of starts have ratio exactly 1. Fix: depth counts only ratio 0.4-1.0 (`PROMO_DEPTH_BAND`), computed in `build_json.py` from `postings` (window query, +45 s), excluded starts in `n_promo_excluded`. Depth (1 - ratio): Cora -56 % to 19 %; Auchan 18 to 20 %; Carrefour 5 to 10 %; Kaufland 18 to 19 %; Lidl 24 to 25 %; Penny 23 to 24 %; Profi 17.5 to 18.4 %; Supeco 18.4 to 19.1 %. All between 0 and 60 %. Excluded share: Cora 63 %, Carrefour 18 %, others under 6 %.
+- Rebuilt `json`, `json_l2`, `json_l3`. Did not rerun `build_panel.py`. Screenshots of cost, index, retele, variabilitate at 390 and 1280, light and dark: no console errors.
+
+**Hard**
+- Matched-item count looked fine from 2026-05-04, so the first measure showed no gap. The store share with a posting per week was the useful one.
+
+**Decided**
+- Base week 2026-10-05, not 2026-09-28 (the brief date): the Monday 09-28 state is still stale. Cost of 09-28: the Mega step stays in the headline.
+- Promo depth from `postings` in `build_json.py`, not in `promo_agg`: a panel rerun deletes `analytics.db` with all level-2/3 tables and needs the full refresh (about 64 min). `promo_agg` is now unused for depth; drop it at the next panel change.
+- Ratio 1.0 stays valid (depth 0): the brief range is 0-60 %.
+
 ### 2026-12-07 — Merged full DB swapped onto geana
 
 **Done**

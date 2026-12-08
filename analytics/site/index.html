@@ -14,7 +14,6 @@ try {
   const I = idxInfo(cost), rows = levelRows(ret), lo = rows[0], hi = rows[rows.length - 1];
   const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
   main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`, `${rows.length} rețele · ${fmt.n(I.ns[I.ns.length - 1])} de produse comune`));
-  main.append(callout("Atenție la citire:", `până la ${dmy(lowUntil())} colectarea a acoperit puține produse. Partea plată a graficului arată date lipsă, nu prețuri stabile.`));
   const k = h("div", { class: "kpis" }, [
     kpi("Schimbarea indicelui", fmt.sg(I.change), period(I.first, I.last)),
     kpi("Cea mai ieftină rețea", fmt.d(lo.v), `${lo.name}, față de mediana 100 · n = ${fmt.n(lo.n)}`),

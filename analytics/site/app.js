@@ -418,7 +418,7 @@ export const period = (a, b) => (a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8
 export const rng = (arr) => `${fmt.n(Math.min(...arr))}–${fmt.n(Math.max(...arr))}`;
 export function idxInfo(cost, id = "all") {
   const q = cost.series.find((z) => z.id === id), x = cost.weeks.map((d) => date(d).getTime());
-  const iF = q.v.findIndex((v) => v != null), iL = q.v.length - 1 - [...q.v].reverse().findIndex((v) => v != null);
+  const b = cost.weeks.indexOf(cost.base_week), iF = b >= 0 && q.v[b] != null ? b : q.v.findIndex((v) => v != null), iL = q.v.length - 1 - [...q.v].reverse().findIndex((v) => v != null);
   const ms = (x[iL] - x[iF]) / 864e5 / 30.44;
   return { q, x, iF, iL, first: cost.weeks[iF], last: cost.weeks[iL], change: q.v[iL] / q.v[iF] * 100 - 100, last_v: q.v[iL], months: Math.round(ms),
     ns: q.n.filter((n, i) => i >= iF && q.v[i] != null) };
@@ -473,6 +473,7 @@ export function dataBox(extra = {}) {
   const f = location.pathname.split("/").pop() || "index.html", b = BOX[f] || ["", "", []], x = { ...extra };
   b[2] = [...b[2], "Doar alimente și băuturi din supermarketuri.",
     ...(CATP.includes(f) && META.n_categ_fixed ? [`Categoria este corectată pentru ${fmt.n(META.n_categ_fixed)} de produse (vin, bere, ciocolată, cafea, gumă), după reguli pe nume; categoria sursei rămâne în date.`] : []),
+    ...(["index.html", "cost.html"].includes(f) ? [`Până la ${dmy(lowUntil())} colectarea a acoperit puține magazine: zona hașurată. Cifrele din titlu și baza 100 încep la această dată.`] : []),
     ...(LOWN.includes(f) ? [`O celulă cu mai puțin de ${LOW_N} produse este gri și are mențiunea «date puține»; nu intră în titluri și în «cel mai ieftin».`] : [])].filter((t, i, a) => a.indexOf(t) === i);
   const rows = [["Rezultat", x.rez || b[0]], ["Data", META.last_day ? "ultima observație: " + dmy(META.last_day) : "–"],
     ["Acoperire", x.acop || (META.n_stores ? `${fmt.n(META.n_stores)} magazine, ${META.n_networks} rețele, ${fmt.n(META.n_products)} produse (${fmt.n(META.n_panel)} în cel puțin două rețele)` : "–")],

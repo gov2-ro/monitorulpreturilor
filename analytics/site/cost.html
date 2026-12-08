@@ -16,11 +16,10 @@ try {
   main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
-  const warn = () => callout("Limită:", `până la ${dmy(lowUntil())} colectarea a acoperit puține produse. Partea plată a graficului arată date lipsă, nu prețuri stabile.`);
 
   // 1. index, all networks
   let e = sec("Indicele de preț, toate rețelele");
-  chartCard(e, { title: "Indicele de preț", take: `Indicele este la ${fmt.d(I.last_v)}, față de 100 în ${dmy(I.first)}.`, callout: warn(),
+  chartCard(e, { title: "Indicele de preț", take: `Indicele este la ${fmt.d(I.last_v)}, față de 100 în ${dmy(I.first)}.`,
     foot: `n = ${rng(I.ns)} produse comune pe săptămână · ${period(I.first, I.last)} · zona hașurată: acoperire redusă a colectării.`,
     draw: (host, w) => lineChart(host, w, { x: I.x, series: [{ v: I.q.v, n: I.q.n, low: I.q.low, color: "var(--ink)", name: "Indice" }], h: 260, end: true, hatchTo: lowMs, label: "Indicele de preț, toate rețelele" }),
     tableNode: table(I.q.v.map((v, i) => ({ d: c.weeks[i], v, n: I.q.n[i] })).filter((r) => r.v != null), [["Săptămâna", (r) => dmy(r.d)], ["Indice", (r) => fmt.d(r.v), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]], { limit: 15 }) });
@@ -45,9 +44,9 @@ try {
   const cc = chartCard(e, { title: "Indicele pe categorii", controls: [selLab], take: "", foot: "",
     draw: (host, w) => { const q = cats.find((z) => z.id === catSel.value);
       lineChart(host, w, { x: I.x, series: [{ v: q.v, n: q.n, low: q.low, color: "var(--ink)", name: q.name }], h: 260, end: true, hatchTo: lowMs, label: "Indicele categoriei " + q.name }); },
-    tableNode: table(cats.map((q) => ({ name: q.name, v: endV(q), n: q.n[q.n.length - 1], first: c.weeks[q.v.findIndex((v) => v != null)] })), [["Categorie", (r) => r.name], ["Indice la zi", (r) => fmt.d(r.v), "n"], ["Baza 100 din", (r) => dmy(r.first)], ["Produse comune (ultima săptămână)", (r) => fmt.n(r.n), "n"]]) });
+    tableNode: table(cats.map((q) => ({ name: q.name, v: endV(q), n: q.n[q.n.length - 1], first: c.base_week })), [["Categorie", (r) => r.name], ["Indice la zi", (r) => fmt.d(r.v), "n"], ["Baza 100 din", (r) => dmy(r.first)], ["Produse comune (ultima săptămână)", (r) => fmt.n(r.n), "n"]]) });
   const catNote = () => { const q = cats.find((z) => z.id === catSel.value), ok = q.v.map((v, i) => (v != null ? q.n[i] : null)).filter((x) => x != null), nLow = q.low.filter((l, i) => l && q.v[i] != null).length;
-    const f = c.weeks[q.v.findIndex((v) => v != null)];
+    const f = c.base_week;
     cc.setTake(`${q.name}: indicele este la ${fmt.d(endV(q))}, față de 100 în ${dmy(f)}.`);
     cc.setFoot(`n = ${rng(ok)} produse comune pe săptămână · ${period(f, I.last)} · ${nLow} săptămâni cu sub ${fmt.n(c.low_n.sub)} produse comune sau în zona hașurată au acoperire redusă.`); };
   catSel.onchange = () => { catNote(); cc.redraw(); }; catNote();

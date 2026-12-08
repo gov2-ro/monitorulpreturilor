@@ -54,8 +54,13 @@ def pct(sorted_v, q):
     return sorted_v[lo] + (sorted_v[hi] - sorted_v[lo]) * (i - lo)
 
 
-# Weeks before this day have low collection coverage (UI hatches them). See docs/analytics-methods.md.
-LOW_COVERAGE_UNTIL = "2026-09-28"
+# Weeks before this day have low collection coverage (UI hatches them; headline numbers and the base 100 start here).
+# Measured 2026-12-08: from the week of 2026-09-28 >= 88 % of stores post a price each week (Aug 31-Sep 21: 8-26 %),
+# and the first full re-fetch lands on 2026-09-29, so the first Monday state that is fresh is 2026-10-05.
+# The link 09-28 -> 10-05 mixes stale carried prices with fresh ones (Mega +1.5 %, 43 % of items "changed").
+# See docs/analytics-methods.md.
+LOW_COVERAGE_UNTIL = "2026-10-05"
+PROMO_DEPTH_BAND = (0.4, 1.0)  # valid promo price / previous regular price (depth 0-60 %)
 
 
 def nname(n):
@@ -73,18 +78,20 @@ def write(outdir, name, obj):
 
 
 def chain(weeks, sums, ns, min_n):
-    """Chained Jevons: sums[w] = sum ln relative (w-1 -> w), ns[w] = matched items. Base 100 at first ok week."""
-    out = [None] * len(weeks)
+    """Chained Jevons: sums[w] = sum ln relative (w-1 -> w), ns[w] = matched items.
+    Base 100 at the first ok week on or after LOW_COVERAGE_UNTIL (earlier weeks are drawn, on the same scale).
+    A series with no ok week from that day keeps its first ok week as base."""
+    raw = [None] * len(weeks)
     cur = None
     for i in range(len(weeks)):
         n = ns[i]
         if n >= min_n:
-            if cur is None:
-                cur = 100.0
-            else:
-                cur *= math.exp(sums[i] / n)
-            out[i] = round(cur, 1)
-    return out
+            cur = 1.0 if cur is None else cur * math.exp(sums[i] / n)
+            raw[i] = cur
+    low = (dt.date.fromisoformat(LOW_COVERAGE_UNTIL) - dt.date(2026, 1, 1)).days
+    base = next((raw[i] for i in range(len(weeks)) if weeks[i] >= low and raw[i] is not None),
+                next((v for v in raw if v is not None), None))
+    return [None if v is None else round(100 * v / base, 1) for v in raw]
 
 
 _CAT = {}
@@ -224,7 +231,8 @@ def build_cost(db, meta):
         "hicp": hicp,
         "baskets": baskets,
         "min_n": {"all": MIN_N_ALL, "sub": MIN_N_SUB}, "low_n": {"all": LOW_ALL, "sub": LOW_SUB},
-        "base_note": "Baza 100 = prima săptămână comparabilă a fiecărei serii.",
+        "base_week": day_str(next(w for w in weeks if w >= (dt.date.fromisoformat(LOW_COVERAGE_UNTIL) - dt.date(2026, 1, 1)).days)),
+        "base_note": "Baza 100 = prima săptămână comparabilă a fiecărei serii, de la data de acoperire.",
     }, series, months, fixed_idx
 
 
@@ -252,19 +260,6 @@ def build_baskets(db, meta):
     out = []
     for b in cfg:
         items = b["items"]
-        series = []
-        for i, d in enumerate(wk):
-            tot, ok = 0.0, True
-            for it in items:
-                c = [x for x in (item_price(it, n, i) for n in nets_seen) if x is not None]
-                if not c:
-                    ok = False
-                    break
-                tot += it["qty_per_week"] * min(c)
-            if ok:
-                series.append([day_str(d), round(tot, 2), len(items)])
-        jumps = [{"date": series[k][0], "pct": round(100 * (series[k][1] / series[k - 1][1] - 1), 1)}
-                 for k in range(1, len(series)) if abs(series[k][1] / series[k - 1][1] - 1) > JUMP]
         # network ranking, latest week, on items that every ranked network has
         i = len(wk) - 1
         per = {}
@@ -277,6 +272,24 @@ def build_baskets(db, meta):
             if len(common) >= 0.6 * len(items) or len(cand) <= 3:
                 break
             cand.remove(min(cand, key=lambda n: len(per[n])))
+        # series start: first week in which every ranked network has >= BASKET_MIN_COV of the items it has in the latest week
+        start = next((k for k in range(len(wk)) if all(
+            sum(1 for it in items if item_price(it, n, k) is not None) >= BASKET_MIN_COV * len(per[n]) for n in cand)), 0)
+        series = []
+        for i, d in enumerate(wk):
+            if i < start:
+                continue
+            tot, ok = 0.0, True
+            for it in items:
+                c = [x for x in (item_price(it, n, i) for n in nets_seen) if x is not None]
+                if not c:
+                    ok = False
+                    break
+                tot += it["qty_per_week"] * min(c)
+            if ok:
+                series.append([day_str(d), round(tot, 2), len(items)])
+        jumps = [{"date": series[k][0], "pct": round(100 * (series[k][1] / series[k - 1][1] - 1), 1)}
+                 for k in range(1, len(series)) if abs(series[k][1] / series[k - 1][1] - 1) > JUMP]
         ranked = []
         for n in cand:
             ranked.append({"network": nname(n), "id": n,
@@ -466,10 +479,18 @@ def build_var(db, cname_map):
         ch_n[net][0 if d > 0 else 1] += n
         ch_c[cat] += n
         bins[net][b] += n
-    promo = defaultdict(lambda: [0, 0.0])
-    for net, cat, m, n, ds in db.execute("SELECT network_id, categ_id, month, n_starts, depth_sum FROM promo_agg"):
-        promo[net][0] += n
-        promo[net][1] += ds
+    # promo depth: promo posting that follows a regular one, price / previous regular price. Valid only inside
+    # PROMO_DEPTH_BAND (depth 0-60 %); outside it the promo price is above the regular price or on another basis
+    # (pack, unit price): excluded and counted. Replaces the unbounded promo_agg sum (Cora ratio 1.57).
+    promo = defaultdict(lambda: [0, 0.0, 0])  # net -> [valid starts, ratio sum, excluded starts]
+    lo, hi = PROMO_DEPTH_BAND
+    for net, n_all, n_ok, rs in db.execute(
+            """SELECT s.network_id, COUNT(*), SUM(r BETWEEN ? AND ?), SUM(CASE WHEN r BETWEEN ? AND ? THEN r END)
+               FROM (SELECT store_id, promo_flag, price / LAG(price) OVER w AS r, LAG(promo_flag) OVER w AS pf
+                     FROM postings WINDOW w AS (PARTITION BY product_id, store_id ORDER BY start_day)) p
+               JOIN stores_dim s USING(store_id)
+               WHERE p.promo_flag = 1 AND p.pf = 0 AND p.r IS NOT NULL GROUP BY 1""", (lo, hi, lo, hi)):
+        promo[net] = [n_ok or 0, rs or 0.0, n_all - (n_ok or 0)]
     per_net = []
     for net in sorted(expo_n, key=nname):
         pdays, prd = expo_n[net]
@@ -486,6 +507,7 @@ def build_var(db, cname_map):
             "bins": [round(bn[i] / tot, 3) if tot else 0 for i in range(7)],
             "promo_share": round(prd / pdays, 4),
             "promo_depth": round(depth, 3) if depth else None, "n_promo_starts": promo[net][0],
+            "n_promo_excluded": promo[net][2],
             "pair_days": pdays,
         })
     cats = []
@@ -622,8 +644,9 @@ def sanity(series, months, fixed_idx, cost, retele_latest, cls, outdir):
     for s in series:
         v = [x for x in s["v"] if x is not None]
         lines.append(f"base100 {s['id']}: first={v[0] if v else None}")
-    ok = all((next((x for x in s["v"] if x is not None), 100.0) == 100.0) for s in series)
-    lines.append(f"all series start at 100.0: {ok}")
+    bi = cost["weeks"].index(cost["base_week"])
+    ok = all(s["v"][bi] == 100.0 for s in series)
+    lines.append(f"all series are 100.0 at base week {cost['base_week']}: {ok}")
     # basket ranking vs camara.json
     try:
         cam = json.load(open(os.path.join(ROOT, "site", "data", "baskets", "camara.json"), encoding="utf-8"))["national"]
