@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-08 — Pinz on the analytics site (from jsDelivr)
+
+**Done**: `analytics/site/app.js` adds the Pinz script on every page (all 14 pages import `app.js`; no generator exists). `PINZ_VERSION = "v0.1.0"` is the one constant; URL `https://cdn.jsdelivr.net/gh/pax/pinz@v0.1.0/dist/pinz.js`. Attributes: `data-site="preturi"`, `data-root="main"`, `data-email="cancelarie@gov2.ro"`. No `data-lang`: every page has `<html lang="ro">`. No CSP on the site (`.htaccess`), so nothing to allow. Brief: `docs/briefs/2026-12-08-zeus-pinz-cdn.md` (from zeus-0812).
+**Fixed after launch, never change**: `data-site="preturi"` (Zeus key list) and `data-root="main"`: every page has exactly one `<main>`, which is never hidden or swapped.
+**Decided**: `window.PinzConfig.routeKey` keeps only `id` from the hash, so `produs.html#id=N` is one page per product. Other hash keys (network or category choice) are view state and do not split the notes. The site has no `pushState`, so no `Pinz.refresh()` call is needed; `produs.html` reloads on `hashchange`.
+**Test** (Playwright, local server): the launcher shows; a page note and an element note save, and the badge says 2; after the first launcher click, a text selection shows the highlight toolbar. A note on product 1013048 does not show on product 1010430. `pinz.js`, `pinz-annotate.js`, `pinz-list.js`, `pinz-markers.js`, 4 `chunk-*.js` files and `penciled.css` all load from `cdn.jsdelivr.net`. No console errors. `pytest`: 48 pass, 8 fail (the known date-fixture failures in `test_audit_pipeline.py`, backlog). `pytest` was missing from the venv; installed it.
+
 ### 2026-12-08 — update.sh: merge the VPS retention archives too
 
 **Done**: `analytics/update.sh` export stage pulls the `prices-*.<run>.sql.gz` files of every retention run since the cut (target tail time − 1 day), restores them into one archive DB, and the merge passes it with `--archive`. Verify adds `archive_missing`. The files stay in `data/update/archive/`.
