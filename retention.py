@@ -27,6 +27,7 @@ import hashlib
 import io
 import json
 import os
+import signal
 import sqlite3
 import sys
 import time
@@ -199,6 +200,25 @@ def delete(conn, cutoff, max_id, deadline):
     return done
 
 
+def take_lock(lock):
+    """Create the PID lock; take over a lock whose process is gone. False if a run is live."""
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return True
+        except FileExistsError:
+            pid = lock.read_text().strip()
+            if pid.isdigit() and Path(f"/proc/{pid}").exists():
+                log(f"SKIP: lock {lock} held by running PID {pid}")
+                return False
+            log(f"stale lock {lock} (PID {pid or '?'} gone), removing")
+            lock.unlink(missing_ok=True)
+    log(f"SKIP: could not take lock {lock}")
+    return False
+
+
 def main():
     global DEBUG
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -233,13 +253,12 @@ def main():
             return 1
     lock = archive_dir / "retention.lock"
     if writes:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(os.getpid()).encode())
-            os.close(fd)
-        except FileExistsError:
-            log(f"SKIP: lock {lock} exists (another run, or remove it if stale)")
+        if not take_lock(lock):
             return 1
+        # SIGTERM/SIGHUP → SystemExit so `finally` removes the lock (a killed run left it
+        # stale on 2026-11-20 and blocked 15 daily runs). SIGKILL is covered by take_lock.
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, lambda *_: sys.exit(1))
 
     try:
         uri = f"file:{args.db}" + ("" if writes else "?mode=ro")
