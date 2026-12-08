@@ -137,12 +137,12 @@ export async function boot() {
   const here = { "produs.html": "produse.html", "brand.html": "explorator.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
   const top = document.querySelector("header.top"), secE = SECTIONS.find(([, pg]) => pg.some(([f]) => f === here)), sec = secE ? secE[1] : null;
   top.append(h("div", { class: "wrap" }, [
-    h("div", { class: "l1" }, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
+    h("div", { class: "l1" }, [h("span", {}, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("a", { class: "beta", href: "metodologie.html", title: "Proiect experimental, în testare. Datele sunt în curs de verificare.", text: "experimental" })]), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
     h("nav", { "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": "true" } : {}), text: t }))),
     sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null,
   ]));
   document.querySelector("main").classList.add("wrap");
-  document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", {}, [
+  document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", { class: "disclaimer", text: "Proiect experimental (demonstrație), în testare. Datele sunt în curs de verificare și pot conține erori." }), h("p", {}, [
     "Sursa: ", h("a", { href: "https://monitorulpreturilor.info", text: "monitorulpreturilor.info" }),
     ` · ultima zi cu date: ${META.last_day ? dmy(META.last_day) : "–"} · construit la ${META.built_at ? dmy(META.built_at.slice(0, 10)) : "–"}`,
     META.limit_products ? " · EȘANTION" : ""])]));
