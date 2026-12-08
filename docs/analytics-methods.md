@@ -106,7 +106,19 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).
 
 ## Actualizare
-- One command: `analytics/refresh.sh --src PATH [--from STAGE] [--deploy] [--debug]`. `PATH` is the merged full-history DB. The script does not merge new VPS rows: run `merge_vps_snapshot.py` first (owner step).
-- Stages, in order: `panel`, `cpi`, `l3_scan`, `l3_posts`, `l3_attr`, `l3_categ`, `json`, `geo_scan`, `geo_derive`, `json_l2`, `json_l3`, `deploy`. `--from STAGE` resumes there after a failure.
-- The script prints the time of each stage and the total, and stops at the first error. It stops before a stage when free space on `/` is below 8 GB (`MIN_FREE_GB`).
-- The last stage is the deploy dry run. `--deploy` adds `--go` (real upload): use it only with the owner's yes.
+- One command: `analytics/update.sh [--go] [--geana] [--from STAGE] [--to STAGE] [--debug]`. It takes the new VPS rows to the full-history DB and rebuilds the site. It has 5 stages; it prints the time of each stage and the total.
+  1. `export`: reads only the new rows from the VPS (`sqlite3 -readonly` over ssh, in short id windows; nothing is written on the VPS) into `data/update/vps-delta-<date>.db` on the Mac. `--src-local PATH` reads a local SQLite file instead (tests).
+  2. `merge`: `merge_vps_snapshot.py` into the full DB. The since-ids are `max(id)` of the target, read at run time. Dry run unless `--go`.
+  3. `verify`: `quick_check`, 0 delta keys missing in the target, `max(fetched_at)` equal, row counts. A failure stops the cycle before the refresh. `--no-quick-check` skips the first check.
+  4. `refresh`: `analytics/refresh.sh --src <full DB>`. The deploy there is a dry run. This script never deploys.
+  5. `geana` (only with `--geana`): copies the full DB to geana (one read, sha256 on the fly, a second sha256 on geana), keeps `prices.db` and one `prices.db.prev`. If a `prices.db.prev` exists, it stops and names the file for the owner to delete. It deletes nothing.
+- Without `--go` the script runs `export`, then prints the merge dry run and stops. `--from STAGE` resumes; `--to STAGE` stops after a stage.
+- Setup (once): add `VPS_SSH` (user@host) and `VPS_DATA` (the VPS data directory) to `.env`. The script never prints them. Default target: `/Volumes/DCx2/tmp/prices-full-merge.db` (`--target` changes it).
+- First run (owner): `analytics/update.sh` (export and merge dry run; check the numbers), then `analytics/update.sh --go --geana` (resumes with a fresh export; merge, verify, refresh dry run, geana copy). Drop `--geana` to skip the copy.
+- What the export reads (the VPS and the full DB share one id sequence):
+  - `prices` and `gas_prices` with `id` above the target max, plus `gas_prices` rows re-checked since the target's newest check;
+  - the small tables in full (`REPLACE_TABLES` of `merge_vps_snapshot.py`, `price_daily_min`, `price_flags`);
+  - `prices_current` rows with `last_checked_at` after the cut (target tail time minus 1 day). Measured on 2026-12-08 on the target: 98.6 % of the 18.3 M rows were checked in the last 7 days, but only 1.55 M changed (`last_changed_at`). The fetcher bumps `last_checked_at` for every product of a fetched store. So rows with a changed price state go as full rows; the rest go as 3 columns (`pc_lca`: product, store, `last_checked_at`) and the merge only moves `last_checked_at` forward. A scan of the target `prices_current` costs 6 min on USB 2, so the cut comes from the id tail of `prices`, not from a scan.
+- Limit: `prices` rows with an old id are not re-read, so their `last_checked_at` does not move. The analytics read `prices_current` for freshness; the `prices` column is history only.
+- Guards: `/` needs 8 GB; the target volume needs delta size x 3 + 2 GB; nothing may hold the target open (`lsof`); a window or a stage stops when `/` falls below 8 GB.
+- Rebuild only: `analytics/refresh.sh --src PATH [--from STAGE] [--deploy] [--debug]` (stages `panel`, `cpi`, `l3_scan`, `l3_posts`, `l3_attr`, `l3_categ`, `json`, `geo_scan`, `geo_derive`, `json_l2`, `json_l3`, `deploy`). `--deploy` adds `--go` (real upload): use it only with the owner's yes.

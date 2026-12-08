@@ -1,6 +1,7 @@
 .worktrees/
 data/*
 data*/*
+data/update/
 /site
 /tmp
 /data/*

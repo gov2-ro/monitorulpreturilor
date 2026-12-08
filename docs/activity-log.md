@@ -4,6 +4,27 @@
 
 ## General
 
+### 2026-12-08 — Update cycle: `analytics/update.sh` (VPS delta -> full DB -> site)
+
+**Done:** `analytics/update.sh` with 5 stages (`export`, `merge`, `verify`, `refresh`, `geana`), `--from`/`--to`, `--src-local`, `--debug`, dry run unless `--go`. `merge_vps_snapshot.py` now handles an empty `prices_current` source and a delta table `pc_lca` (3 columns; moves `last_checked_at` forward in product windows). `data/update/` in `.gitignore`; "Actualizare" in `docs/analytics-methods.md` rewritten. The VPS was not contacted.
+
+**Tests (synthetic, `--src-local`; the full DB was only read):** 60k-row and 2.2M-row source/target pairs. After the merge: 0 rows differ in `prices`, `prices_current`, `gas_prices` against the source. Second run adds 0 rows. Forced failure in merge (target held open) stops with a message, and `--from merge` resumes. A damaged target (row deleted, `last_checked_at` set back) fails verify (`prices_missing`, `pc_lca_behind`) before the refresh. The full-dump path of the merge still gives 0 differences. The geana stage on a fake directory: dry run, copy with sha256, rename, and stop when `prices.db.prev` exists. The refresh stage was not run (another agent changes the builders).
+
+**Measured:**
+- Target `prices_current` (18,317,843 rows, `prices-full-merge.db`, one scan, 6 min 11 s on USB 2): 18,052,397 (98.6 %) have `last_checked_at` >= 2026-11-28; 10,090,046 >= 12-04; 9,348,320 on 12-05; only 1,546,622 have `last_changed_at` >= 11-28.
+- 2.2M-row test (696k new `prices` rows, 804k full + 368k narrow `prices_current` rows): export 25-35 s (8 s for 696k `prices` rows in 700k-id windows), merge 26-38 s, verify 5 s (`quick_check` 2 s on 0.4 GB), total 66-68 s.
+- Not measured: real VPS speed, real merge time on the 18.8 GB DB, `quick_check` on it (estimate: about 10 min at USB 2 speed, read-only).
+
+**Decided:**
+- `prices_current` delta: split by `last_changed_at`/`first_seen_at`. Rows whose price state changed after the cut go as full rows; the other ~90 % go as 3 columns. A plain `last_checked_at` delta would move most of 18.3M full rows (~110 B each as text); the 3-column form is about 60 B. The cost is one extra delta table and one `UPDATE ... FROM` in the merge.
+- The cut for `prices_current` is the tail time of target `prices` (an id-range query) minus 1 day, not `max(last_checked_at)` of `prices_current`: that scan takes 6 min on USB 2 on each run. The margin only adds rows; the merge is idempotent.
+- `quick_check` stays in verify by default (`--no-quick-check` skips it): the brief lists it, and the target is the only full copy after the geana swap. A cheaper check would not cover the pages that the merge wrote.
+- `prices` rows with an old id are not re-read, so their `last_checked_at` stays old (the full-dump merge moved it). The analytics read `prices_current` for freshness. Accepted.
+- Without `--go` the script stops after the merge dry run; there is nothing to verify or refresh then.
+- Assumption: the VPS `sqlite3` supports `.mode insert` with `.headers on` (column names in the INSERT). It works in 3.43 on the Mac. Unverified on the VPS.
+
+---
+
 ### 2026-12-07 — Merged full DB swapped onto geana
 
 **Done**

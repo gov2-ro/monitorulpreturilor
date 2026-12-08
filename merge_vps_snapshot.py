@@ -117,7 +117,11 @@ def main():
         log(f"prices from {s}: {n:,} rows with a new id {'inserted or key-updated' if args.apply else '(candidates; key matches are not added)'}")
 
     # 4. prices_current: the VPS is the current state; local-only pairs stay
+    # Full dump: replaces the whole table. Delta source (update.sh): only the delta rows are
+    # replaced; the rest of the target stays. Both are INSERT OR REPLACE by primary key.
     lo, hi = conn.execute("SELECT MIN(product_id), MAX(product_id) FROM v.prices_current").fetchone()
+    if lo is None:
+        lo, hi = 0, -1  # empty source table: nothing to do
     step = max(1, (hi - lo) // 40 + 1)
     total = 0
     for a in range(lo, hi + 1, step):
@@ -130,6 +134,26 @@ def main():
         conn.commit()
         total += cur.rowcount
     log(f"prices_current: {total:,} rows replaced/added" if args.apply else "prices_current: replace from VPS (skipped in dry run)")
+
+    # 4b. Delta source only (update.sh): pc_lca holds (product_id, store_id, last_checked_at) of rows whose
+    # price state did not change; move last_checked_at forward on the target rows.
+    if conn.execute("SELECT 1 FROM v.sqlite_master WHERE name = 'pc_lca'").fetchone():
+        n, lo2, hi2 = conn.execute("SELECT COUNT(*), MIN(product_id), MAX(product_id) FROM v.pc_lca").fetchone()
+        if args.apply and n:
+            moved = 0
+            step2 = max(1, (hi2 - lo2) // 40 + 1)  # one commit per product window: a small journal
+            for a in range(lo2, hi2 + 1, step2):
+                if free_gb(args.target) < args.min_free_gb:
+                    raise SystemExit(f"STOP: free space < {args.min_free_gb} GB at pc_lca product {a}; re-run to resume")
+                cur = conn.execute("""UPDATE main.prices_current SET last_checked_at = s.last_checked_at
+                    FROM v.pc_lca s WHERE s.product_id = prices_current.product_id AND s.store_id = prices_current.store_id
+                    AND s.product_id >= ? AND s.product_id < ?
+                    AND s.last_checked_at > COALESCE(prices_current.last_checked_at, '')""", (a, a + step2))
+                conn.commit()
+                moved += cur.rowcount
+            log(f"prices_current: last_checked_at moved forward on {moved:,} of {n:,} narrow delta rows")
+        elif not args.apply:
+            log(f"prices_current: {n:,} narrow (last_checked_at only) delta rows would be applied")
 
     after = conn.execute("SELECT COUNT(*), MAX(id) FROM main.prices").fetchone()
     log(f"target prices after: {after[0]:,} rows (+{after[0] - before[0]:,}), max id {after[1]:,}; free {free_gb(args.target):.1f} GB")
