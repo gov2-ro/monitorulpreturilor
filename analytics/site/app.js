@@ -123,9 +123,12 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-// two-level nav: 4 sections; the second row lists the pages of the current section
+// Site name: one constant. The brand and every page title use it (the static <title> tags only serve clients without JS).
+export const SITE = "Prețuri în supermarketuri";
+// Tab nav: row 1 = brand + section tabs + date; row 2 = the pages of the active section (only when it has more than one page)
 const SECTIONS = [
-  ["Prețuri", [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["promotii.html", "Promoții reale"], ["variabilitate.html", "Schimbări și promoții"]]],
+  ["Sinteză", [["index.html", "Sinteză"]]],
+  ["Prețuri", [["cost.html", "Evoluție"], ["promotii.html", "Promoții reale"], ["variabilitate.html", "Schimbări și promoții"]]],
   ["Produse", [["produse.html", "Caută"], ["explorator.html", "Explorator"], ["populare.html", "Populare"], ["marci.html", "Mărci"]]],
   ["Rețele și magazine", [["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["geografie.html", "Geografie"], ["localitate.html", "Localitatea mea"], ["disponibilitate.html", "Disponibilitate"]]],
   ["Metodă", [["metodologie.html", "Metodă și date"]]],
@@ -136,11 +139,18 @@ export async function boot() {
   readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
   const here = { "produs.html": "produse.html", "brand.html": "explorator.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
   const top = document.querySelector("header.top"), secE = SECTIONS.find(([, pg]) => pg.some(([f]) => f === here)), sec = secE ? secE[1] : null;
-  top.append(h("div", { class: "wrap" }, [
-    h("div", { class: "l1" }, [h("span", {}, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("a", { class: "beta", href: "metodologie.html", title: "Proiect experimental, în testare. Datele sunt în curs de verificare.", text: "experimental" })]), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
-    h("nav", { "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": "true" } : {}), text: t }))),
-    sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null,
-  ]));
+  const t0 = document.title.split(" · ")[0];
+  document.title = here === "index.html" ? SITE : t0 + " · " + SITE;
+  const tabs = h("nav", { class: "tabs", "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": sec.length > 1 ? "true" : "page" } : {}), text: t })));
+  const sub = sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null;
+  top.classList.toggle("has-sub", !!sub);
+  top.append(h("div", { class: "bar1" }, h("div", { class: "wrap l1" }, [
+    h("span", { class: "id" }, [h("a", { class: "brand", href: "index.html", text: SITE }), h("a", { class: "beta", href: "metodologie.html", title: "Proiect experimental, în testare. Datele sunt în curs de verificare.", text: "experimental" })]),
+    tabs,
+    h("span", { class: "upto" }, META.last_day ? [h("span", { class: "upl", text: "Date până la " }), dmy(META.last_day)] : [])])),
+    ...(sub ? [h("div", { class: "bar2" }, h("div", { class: "wrap" }, sub))] : []));
+  // phone: the tab strips scroll sideways; show the active tab
+  for (const n of [tabs, sub]) { const a = n?.querySelector("[aria-current]"), r = a ? a.offsetLeft - n.offsetLeft + a.offsetWidth + 32 : 0; if (a && r > n.clientWidth) n.scrollLeft = r - n.clientWidth; }
   document.querySelector("main").classList.add("wrap");
   document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", { class: "disclaimer", text: "Proiect experimental (demonstrație), în testare. Datele sunt în curs de verificare și pot conține erori." }), h("p", {}, [
     "Sursa: ", h("a", { href: "https://monitorulpreturilor.info", text: "monitorulpreturilor.info" }),

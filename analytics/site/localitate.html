@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Localitatea mea · Prețuri în magazine</title>
+<title>Localitatea mea · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
@@ -22,7 +22,7 @@ try {
   const inp = h("input", { type: "search", id: "q", placeholder: "de exemplu: Cluj-Napoca, Bragadiru", autocomplete: "off", "aria-label": "Caută localitatea" });
   const info = h("p", { class: "foot", "aria-live": "polite" }), res = h("div");
   const big = h("div", { class: "chips" }, L.rows.slice(0, 10).map((r) => h("a", { class: "chip", href: `#uat=${r[0]}`, text: r[1] })));
-  const head = h("div"), body = h("div");
+  const head = h("div"), body = h("div", { class: "stack" });   // stack: the section spacing of main
   main.append(head, h("figure", { class: "cc" }, [h("h3", { text: "Alege localitatea" }), h("div", { class: "ctl" }, [h("label", { class: "sel search" }, [inp])]), info, res,
     h("p", { class: "foot", text: "Cele mai mari:" }), big]), body);
   const run = () => {
