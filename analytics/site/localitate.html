@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Localitatea mea · Prețuri în magazine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, select, netColor, COPIED, esc, kpi, dataBox } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+try {
+  const L = await get("loc-index");   // rows: [uat id, name, county, population, stores, network bit mask]
+  const norm = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();   // same as produse.html
+  const keyed = L.rows.map((r) => [norm(r[1] + " " + r[2]), r]);
+  const byId = Object.fromEntries(L.rows.map((r) => [r[0], r]));
+  const files = {};   // county key -> promise of the county file
+  const link = (r) => `<a href="#uat=${r[0]}">${esc(r[1])}</a><small>${esc(r[2])}</small>`;
+  const isA = (n) => COPIED.includes(n);
+
+  // selector: always on top
+  const inp = h("input", { type: "search", id: "q", placeholder: "de exemplu: Cluj-Napoca, Bragadiru", autocomplete: "off", "aria-label": "Caută localitatea" });
+  const info = h("p", { class: "foot", "aria-live": "polite" }), res = h("div");
+  const big = h("div", { class: "chips" }, L.rows.slice(0, 10).map((r) => h("a", { class: "chip", href: `#uat=${r[0]}`, text: r[1] })));
+  const head = h("div"), body = h("div");
+  main.append(head, h("figure", { class: "cc" }, [h("h3", { text: "Alege localitatea" }), h("div", { class: "ctl" }, [h("label", { class: "sel search" }, [inp])]), info, res,
+    h("p", { class: "foot", text: "Cele mai mari:" }), big]), body);
+  const run = () => {
+    const q = norm(inp.value.trim());
+    if (q.length < 2) { info.textContent = q ? "Scrie cel puțin două litere." : ""; res.replaceChildren(); return; }
+    const toks = q.split(/\s+/), hit = keyed.filter(([k]) => toks.every((t) => k.includes(t))).map(([, r]) => r);   // rows are sorted by population
+    info.textContent = hit.length ? `${fmt.n(hit.length)} ${hit.length === 1 ? "localitate" : "localități"}${hit.length > 20 ? "; arătăm primele 20, cele mai mari" : ""}.` : "Nicio localitate cu magazine urmărite.";
+    res.replaceChildren(hit.length ? table(hit.slice(0, 20), [["Localitate", link], ["Magazine", (r) => r[4], "n"]]) : "");
+  };
+  let tm; inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 120); });
+
+  async function show() {
+    const m = /uat=(\d+)/.exec(location.hash), r = m && byId[+m[1]];
+    body.replaceChildren(); head.replaceChildren();
+    if (!r) { head.append(opener(`Ce magazine ai în <mark>localitatea ta</mark>?`, `${fmt.n(L.rows.length)} de localități cu magazine urmărite. Alege una.`)); body.append(dataBox()); return; }
+    const key = L.files[r[2]];
+    const D = (await (files[key] ||= get("loc/" + key)))[r[0]];
+    inp.value = ""; run();
+    const nets = [...new Set(D.stores.map((x) => x[1]))].sort((a, b) => (L.levels[a] ?? 999) - (L.levels[b] ?? 999));
+    head.append(opener(`${esc(D.name)}, ${esc(D.county)}`, `${fmt.n(D.pop)} de locuitori`));
+    head.append(h("div", { class: "kpis", style: "margin-bottom:16px" }, [kpi("Magazine", fmt.n(D.stores.length), "active"), kpi("Rețele", String(nets.length), nets.join(", ")),
+      D.cheap ? kpi("Cea mai ieftină rețea", D.cheap[0], `nivel național ${fmt.d(D.cheap[1])} (100 = mediana)`) : kpi("Cea mai ieftină rețea", "–", "")]));
+    const sec = (t) => { const e = section(t); body.append(e); return e; };
+
+    // networks present: national level
+    let e = sec("Rețelele din localitate");
+    const lr = nets.filter((n) => L.levels[n] != null).map((n) => ({ name: n + (isA(n) ? " *" : ""), net: n, v: L.levels[n], color: netColor(n),
+      tip: [n, "nivel național: " + fmt.d(L.levels[n]), (D.stores.filter((x) => x[1] === n).length) + " magazine aici"] }));
+    chartCard(e, { title: "Nivelul național al rețelelor prezente", take: D.cheap ? `Cea mai ieftină rețea de aici: ${D.cheap[0]} (${fmt.d(D.cheap[1])}).` : "",
+      foot: "Nivelul rețelei în toată țara, pe produse comune; 100 = mediana rețelelor (pagina Rețele) · nu arată diferențele dintre magazinele aceleiași rețele · * prețuri parțial copiate.",
+      draw: (host, w) => { const vs = lr.map((x) => x.v); dotPlot(host, w, { rows: lr, domain: [Math.min(94, Math.floor(Math.min(...vs)) - 1), Math.max(106, Math.ceil(Math.max(...vs)) + 1)], ref: { v: 100, label: "mediana" }, label: "Nivelul rețelelor" }); } });
+
+    // baskets
+    e = sec("Coșuri");
+    const B = D.baskets, [bLab, bSel] = select("cos", L.baskets.map((b, i) => [i, b.name]), "Coș: ");
+    const bt = h("div");
+    let bc = null;
+    const drawB = () => {
+      const b = B[+bSel.value], meta = L.baskets[+bSel.value];
+      if (!b.r.length) { bc && (bc.setTake("Prea puține date pentru coș."), bc.setFoot(b.u.length ? "Rețele cu produse din coș: " + b.u.map(([n, k]) => `${n} (${k} din ${b.t})`).join(", ") + " · comparăm doar rețelele cu cel puțin jumătate din produse, cel puțin două." : "")); bt.replaceChildren(); return; }
+      const lo = b.r[0];
+      bc && bc.setTake(`Cel mai ieftin aici: ${lo[0]}, ${fmt.lei(lo[1])} pe săptămână.`);
+      bt.replaceChildren(table(b.r.map((x) => ({ x, _hatch: isA(x[0]) })), [["Rețea", ({ x }) => x[0] + (isA(x[0]) ? " *" : "")], ["Aici", ({ x }) => fmt.lei(x[1]), "n"], ["În țară", ({ x }) => fmt.lei(x[2]), "n"],
+        ["Diferență", ({ x }) => (x[2] ? fmt.sg(100 * (x[1] / x[2] - 1)) : "–"), "n"], ["Produse găsite", ({ x }) => `${x[3]} din ${b.t}`, "n"]], { hatchCol: 0 }));
+      bc && bc.setFoot(`Cost pe săptămână, pe ${b.c} din ${b.t} produse, comune rețelelor din tabel · prețul obișnuit din ${dmy(L.asof)}, mediana magazinelor rețelei · «în țară» = același calcul pe toate magazinele rețelei${b.u.length ? " · fără clasament: " + b.u.map(([n, k]) => `${n} (${k} din ${b.t})`).join(", ") : ""} · * prețuri parțial copiate: coșul e aproape de cel din țară.`);
+    };
+    bc = chartCard(e, { title: "Costul coșului în fiecare rețea", controls: [bLab], take: "", foot: "", draw: (host) => host.append(bt) });
+    bSel.onchange = drawB; drawB();
+
+    // stores
+    e = sec("Magazine");
+    const st = D.stores.map((x) => ({ x, _hatch: isA(x[1]), _low: x[3] == null }));
+    e.append(h("figure", { class: "cc" }, [h("h3", { text: "Fiecare magazin față de rețeaua lui" }),
+      h("div", { class: "plot" }, table(st, [["Magazin", ({ x }) => `${esc(x[0])}<small>${esc(x[2])}</small>`], ["Rețea", ({ x }) => x[1] + (isA(x[1]) ? " *" : "")],
+        ["Indice", ({ x }) => (x[3] == null ? "date puține" : fmt.d(x[3])), "n"], ["Produse comparate", ({ x }) => (x[4] == null ? "–" : fmt.n(x[4])), "n"],
+        ["", ({ x }) => (x[5] == null ? "" : `<a href="https://www.openstreetmap.org/?mlat=${x[5]}&mlon=${x[6]}#map=17/${x[5]}/${x[6]}" target="_blank" rel="noopener">hartă</a>`)]], { limit: 25, hatchCol: 1 })),
+      h("p", { class: "foot", text: "Indice = prețul magazinului față de mediana rețelei, pe aceleași produse, în ultimele 30 de zile; 100 = mediana rețelei · «date puține» = sub 50 de produse comparate · * pentru Penny, Lidl, Kaufland și Supeco: doar prețurile citite direct." })]));
+    body.append(dataBox());
+    scrollTo(0, 0);
+  }
+  addEventListener("hashchange", () => show().catch(fail));
+  await show();
+} catch (e) { fail(e); }
+</script></body></html>

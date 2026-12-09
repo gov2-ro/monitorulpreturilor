@@ -368,14 +368,25 @@ def ssq(groups):
     return sum(sum((x - sum(g) / len(g)) ** 2 for x in g) for g in groups if g)
 
 
-def build_geo_json(db, geo, sg, outdir, P):
+def net_levels(outdir):
+    """National level of each network (median ratio, the headline of retele.json), by short name."""
     ret = json.load(open(os.path.join(outdir, "retele.json"), encoding="utf-8"))
     nm = {n["id"]: n["name"] for n in ret["networks"]}
-    level = {nm[k]: v[2] for k, v in ret["latest_level"].items()}  # median ratio (headline)
-    rel = {}
-    for sid, npd, ml in db.execute("SELECT store_id, n_products, mean_log FROM store_rel WHERE n_products >= 50"):
-        rel[sid] = (100 * math.exp(ml), npd)
-    ta = dict(geo.execute("SELECT store_id, idx FROM store_ta WHERE idx IS NOT NULL"))
+    return {nm[k]: v[2] for k, v in ret["latest_level"].items()}
+
+
+def store_indices(db, geo):
+    """Store index, 100 = network median: {sid: (idx, n products)}. rel = store_rel (>= 50 products); ta = Tier-A read prices."""
+    rel = {sid: (100 * math.exp(ml), npd) for sid, npd, ml in
+           db.execute("SELECT store_id, n_products, mean_log FROM store_rel WHERE n_products >= 50")}
+    ta = {sid: (idx, n) for sid, idx, n in geo.execute("SELECT store_id, idx, n_read FROM store_ta WHERE idx IS NOT NULL")}
+    return rel, ta
+
+
+def build_geo_json(db, geo, sg, outdir, P):
+    level = net_levels(outdir)
+    rel, ta = store_indices(db, geo)
+    ta = {sid: v[0] for sid, v in ta.items()}
     # store value: non-Tier-A -> store_rel; Tier-A -> full-scan index
     stores = []
     for sid, v in sg.items():
@@ -557,18 +568,168 @@ def build_geo_json(db, geo, sg, outdir, P):
                 "SELECT COUNT(*), SUM(pool > 50), SUM(CASE WHEN pool > 50 THEN covered END) FROM anchors").fetchone()))}
 
 
+# ------------------------------------------------------------------ locality page (localitate.html)
+def build_localities(db, geo, sg, outdir, last):
+    """loc-index.json (one row per UAT with an active store) and loc/<county>.json (detail of each UAT).
+    Method: docs/analytics-methods.md, section "Locality page"."""
+    t0 = time.time()
+    level = net_levels(outdir)
+    rel, ta = store_indices(db, geo)
+    ll = {sid: (lat, lon) for sid, lat, lon in db.execute("SELECT store_id, lat, lon FROM stores_dim")}
+    st = {}   # active consumer stores: sid -> (net short name, net id, uat)
+    uat = {}  # uat -> (name, county, pop)
+    for sid, v in sg.items():
+        net, name, town, county, b, act, fmt, rural, pop, sent, pool, u = v
+        if act and net and not nets.is_b2b(net):
+            st[sid] = (nname(net), net, u)
+            uat[u] = (town, county, pop)
+    cfg = json.load(open(os.path.join(ROOT, "config", "baskets.json"), encoding="utf-8"))["baskets"]
+    pids = sorted({p for b in cfg for it in b["items"] for p in it["product_ids"]})
+    q = ",".join(map(str, pids))
+    # rule A reference (as build_products): cross-network median of the regular network medians after rule B, latest week with data
+    cells = defaultdict(list)
+    for pid, net, d, p in db.execute(f"SELECT product_id, network_id, day, p_med_reg FROM net_day"
+                                     f" WHERE p_med_reg IS NOT NULL AND product_id IN ({q})"):
+        cells[(pid, d)].append(p)
+    cm_last = {}  # pid -> cross-network median of the latest week
+    for (pid, d), lst in sorted(cells.items(), key=lambda x: x[0][1]):
+        cm = median(lst) if len(lst) >= 2 else None
+        cm_last[pid] = median([p for p in lst if cm is None or BAND[0] * cm <= p <= BAND[1] * cm])
+    # store prices: regular posting live on the last day; Tier-A only with a read state (a_state status >= 1)
+    ast = {(p, s): k for p, s, k in geo.execute(f"SELECT product_id, store_id, status FROM a_state WHERE product_id IN ({q})")}
+    lastp = {}
+    for pid, sid, ed, pr, pm in db.execute(f"SELECT product_id, store_id, end_day, price, promo_flag FROM postings"
+                                           f" WHERE product_id IN ({q}) ORDER BY product_id, store_id, start_day"):
+        lastp[(pid, sid)] = (ed, pr, pm)
+    sp = defaultdict(list)    # (uat, net id, pid) -> store prices
+    allp = defaultdict(list)  # (net id, pid) -> store prices in the whole country (same rules)
+    cnt = Counter()
+    for (pid, sid), (ed, pr, pm) in lastp.items():
+        if sid not in st or ed <= last - LIVE_DAYS:
+            continue
+        if pm:
+            cnt["promo"] += 1
+            continue
+        _, net, u = st[sid]
+        if net in TIER_A and ast.get((pid, sid), 0) < 1:
+            cnt["tier_a_unread"] += 1
+            continue
+        c = cm_last.get(pid)
+        if c and not (RULE_A[0] * c <= pr <= RULE_A[1] * c):
+            cnt["rule_a"] += 1
+            continue
+        cnt["kept"] += 1
+        sp[(u, net, pid)].append(pr)
+        allp[(net, pid)].append(pr)
+    upn = defaultdict(lambda: defaultdict(dict))  # uat -> net id -> pid -> median of the stores
+    for (u, n, p), v in sp.items():
+        upn[u][n][p] = median(v)
+    natp = {k: median(v) for k, v in allp.items()}
+
+    def nat_item(it, net):
+        c = [natp[(net, p)] for p in it["product_ids"] if (net, p) in natp]
+        return min(c) if c else None
+
+    def basket(u, b):
+        items = b["items"]
+        per = {}
+        for n, pp in upn[u].items():
+            per[n] = {j: min(pp[p] for p in it["product_ids"] if p in pp)
+                      for j, it in enumerate(items) if any(p in pp for p in it["product_ids"])}
+        # ranking loop of build_baskets: networks with >= half of the items; drop the one with the fewest items
+        cand = [n for n in per if len(per[n]) >= 0.5 * len(items)]
+        common = set()
+        while cand:
+            common = set.intersection(*[set(per[n]) for n in cand])
+            if len(common) >= 0.6 * len(items) or len(cand) <= 3:
+                break
+            cand.remove(min(cand, key=lambda n: len(per[n])))
+        out = {"id": b["id"], "t": len(items), "c": 0, "r": [],
+               "u": sorted([nname(n), len(per[n])] for n in per if n not in cand or len(cand) < 2 or not common)}
+        if len(cand) < 2 or not common:
+            return out
+        r = []
+        for n in cand:
+            loc = sum(items[j]["qty_per_week"] * per[n][j] for j in common)
+            nv = [nat_item(items[j], n) for j in common]
+            natc = None if None in nv else sum(items[j]["qty_per_week"] * x for j, x in zip(common, nv))
+            r.append([nname(n), round(loc, 2), r2(natc), len(per[n])])
+        out.update(c=len(common), r=sorted(r, key=lambda x: x[1]))
+        return out
+
+    # files
+    keys = {v: k.lower().replace(" ", "-") for k, v in json.load(open(os.path.join(outdir, "geografie.json"), encoding="utf-8"))["geo_names"].items()}
+    by_u = defaultdict(list)
+    for sid, (n, nid, u) in st.items():
+        by_u[u].append(sid)
+    order = sorted(level)  # bit k of the mask = network order[k]
+    rows, det = [], defaultdict(dict)
+    stats = {b["id"]: [0, [], 0, 0] for b in cfg}  # rankable UATs, items_common, cells, Tier-A cells
+    gaps = defaultdict(list)                      # (basket, network) -> local / national - 1
+    tan = {nname(x) for x in TIER_A}
+    for u, sids in by_u.items():
+        name, county, pop = uat[u]
+        present = sorted({st[s][0] for s in sids})
+        stores = []
+        for s in sids:
+            n, nid, _ = st[s]
+            ix = (ta if nid in TIER_A else rel).get(s)
+            lat, lon = ll.get(s, (None, None))
+            stores.append([sg[s][1] or "", n, sg[s][6] or "", round(ix[0], 1) if ix else None, ix[1] if ix else None,
+                           None if lat is None else round(lat, 5), None if lon is None else round(lon, 5)])
+        stores.sort(key=lambda x: (x[1], x[3] is None, x[3] or 0, x[0]))
+        ch = min(((level[n], n) for n in present if n in level), default=None)
+        bks = [basket(u, b) for b in cfg]
+        for bk in bks:
+            if bk["r"]:
+                z = stats[bk["id"]]
+                z[0] += 1
+                z[1].append(bk["c"])
+                for net, loc, natc, _ in bk["r"]:
+                    z[2] += 1
+                    z[3] += net in tan
+                    if natc:
+                        gaps[(bk["id"], net)].append(loc / natc - 1)
+        det[keys.get(county, "x")][str(u)] = {"name": name, "county": county, "pop": pop,
+                                              "cheap": [ch[1], ch[0]] if ch else None, "stores": stores, "baskets": bks}
+        rows.append([u, name, county, pop, len(sids), sum(1 << k for k, n in enumerate(order) if n in present)])
+    rows.sort(key=lambda r: -(r[3] or 0))
+    ldir = os.path.join(outdir, "loc")
+    if os.path.isdir(ldir):
+        shutil.rmtree(ldir)
+    os.makedirs(ldir)
+    sizes = {k: write(ldir, f"{k}.json", v) for k, v in det.items()}
+    isz = write(outdir, "loc-index.json", {"asof": day_str(last), "nets": order, "levels": level, "cheap_max": CHEAP,
+                                           "files": {c: k for c, k in keys.items() if k in det},
+                                           "baskets": [{"id": b["id"], "name": b["name_ro"], "t": len(b["items"])} for b in cfg],
+                                           "rows": rows})
+    log.info("localities: %d UATs, %d stores, index %.0f KB, %d county files (max %.0f KB, %s), %.1fs",
+             len(rows), len(st), isz / 1024, len(sizes), max(sizes.values()) / 1024, max(sizes, key=sizes.get), time.time() - t0)
+    log.debug("localities: store prices %s", dict(cnt))
+    for k, (n, cs, c, a) in stats.items():
+        log.debug("localities: basket %s: %d UATs with >= 2 ranked networks, median items_common %s, Tier-A share of UAT x network prices %.3f",
+                  k, n, median(cs) if cs else None, a / c if c else 0)
+    for (k, net), v in sorted(gaps.items()):
+        av = sorted(abs(x) for x in v)
+        log.debug("localities: gap %s %s%s: n=%d, median |local/national - 1| %.2f %%, p90 %.2f %%, max %.2f %%",
+                  k, net, " (Tier-A)" if net in tan else "", len(v), 100 * median(av), 100 * pct(av, .9), 100 * av[-1])
+    return len(rows)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", default=os.path.join(ROOT, "data", "analytics.db"))
     ap.add_argument("--geo", default=os.path.join(ROOT, "data", "analytics-geo.db"))
     ap.add_argument("--out", default=os.path.join(HERE, "site", "data"))
     ap.add_argument("--limit-products", type=int, help="write product files for N evenly spaced panel products only")
+    ap.add_argument("--only-loc", action="store_true", help="write only the locality files (needs retele.json and geografie.json)")
     ap.add_argument("--debug", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     T = time.time()
-    scope.ensure_food_only(a.db)
+    if not a.only_loc:   # the locality files read only basket products and stores; --only-loc opens the DBs read-only
+        scope.ensure_food_only(a.db)
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     scope.use_fixed_categ(db)
     geo = sqlite3.connect(f"file:{a.geo}?mode=ro", uri=True)
@@ -579,6 +740,9 @@ def main():
                          " reads_30d, pool, uat_id, n_api_30d FROM stores_geo"):
         sg[r[0]] = r[1:13]
     wf = {r[0] for r in geo.execute("SELECT store_id FROM stores_geo WHERE n_api_30d > 0 AND is_active = 1")}
+    if a.only_loc:
+        build_localities(db, geo, sg, a.out, last)
+        return
     P = build_products(db, a.out, sg, wf, a.limit_products, last)
     nshards = write_search(a.out, P)
     write(a.out, "produse.json", {"weeks": [day_str(d) for d in P["weeks"]], "asof": day_str(last), "shards": nshards,
@@ -588,6 +752,7 @@ def main():
     write(a.out, "disponibilitate.json", build_avail(db, geo, P, sg, wf, last))
     log.info("availability %.0fs", time.time() - t)
     write(a.out, "geografie.json", build_geo_json(db, geo, sg, a.out, P))
+    build_localities(db, geo, sg, a.out, last)
     total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(a.out) for f in fs)
     log.info("site/data total %.1f MB; done in %.0fs", total / 1e6, time.time() - T)
 
