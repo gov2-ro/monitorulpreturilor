@@ -130,7 +130,7 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).
 
 ## Open data list (2026-12-10)
-- `metodologie.html`, section "Date deschise": one JS array `FILES` lists every public file of `site/data/` with its content and main fields. A new file is one new line. Licence line: CC BY 4.0 for the calculated data; source: monitorulpreturilor.info (ANPC / Consiliul Concurenței). The build date is `META.built_at`.
+- `metodologie.html`, section "Date deschise": one JS array `FILES` lists every public file of `site/data/` with its content and main fields. A new file is one new line. Licence line (owner 2026-12-10): CC BY 4.0 only for the calculations of this project (indices, medians, rankings); the source prices stay under the terms of the source. Reason: the terms of consiliulconcurentei.ro allow reproduction with the source named (section 7), but section 8 forbids copying and distribution and commercial use, so the project cannot give a CC BY licence on the source prices. Those terms name consiliulconcurentei.ro, not monitorulpreturilor.info. Not a legal opinion; source: monitorulpreturilor.info (ANPC / Consiliul Concurenței). The build date is `META.built_at`.
 
 ## Actualizare
 - One command: `analytics/update.sh [--go] [--geana] [--from STAGE] [--to STAGE] [--debug]`. It takes the new VPS rows to the full-history DB and rebuilds the site. It has 5 stages; it prints the time of each stage and the total.

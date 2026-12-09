@@ -82,7 +82,8 @@ try {
     h("div", {}, table(FILES, [["Fișier", (f) => `<a href="data/${esc(f[1])}">${esc(f[0])}</a>`], ["Conține și câmpuri principale", (f) => `${esc(f[2])}<small>${esc(f[3])}</small>`]])),
     h("ul", { class: "prose", style: "padding-left:20px" }, [
       "Sursa prețurilor: monitorulpreturilor.info (ANPC / Consiliul Concurenței).",
-      "Datele calculate de acest proiect: licență CC BY 4.0. Menționează sursa: alimente.gov2.ro.",
+      "Calculele acestui proiect (indici, mediane, clasamente): licență CC BY 4.0. Menționează sursa: alimente.gov2.ro.",
+      "Prețurile preluate din sursă rămân sub termenii sursei. Licența noastră nu le acoperă.",
       "Proiect experimental (demonstrație), în testare. Datele sunt în curs de verificare și pot conține erori. Fișierele își pot schimba formatul fără anunț.",
     ].map((t) => h("li", { text: t }))));
 
