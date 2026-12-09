@@ -39,8 +39,11 @@ try {
   GR.sort((a, b) => (a.q.id === "all" ? -1 : b.q.id === "all" ? 1 : b.ch - a.ch));
 
   // 1. intro
-  main.append(opener(esc(SITE), `Comparăm prețul obișnuit (fără promoții) al aceluiași produs în ${META.n_networks} rețele de supermarketuri. ` +
-    `Datele vin de la <a href="https://monitorulpreturilor.info">monitorulpreturilor.info</a>: ${fmt.n(META.n_stores)}${de(META.n_stores)}magazine și ${fmt.n(META.n_products)}${de(META.n_products)}produse, până la ${dmy(META.last_day)}.`));
+  const note = h("aside", { class: "callout note" }, [h("b", { text: "Proiect experimental, prototip. " }), "Colectăm prețurile zilnic; pagina arată datele până la " + dmy(META.last_day) + ".",
+    (META.frozen || []).includes("Cora") ? h("p", { text: "Cora a fost preluată de Carrefour în 2024. Sursa încă listează magazine Cora, cu prețuri aproape neschimbate din mai 2026; nu o numim în clasamente." }) : null]);
+  const intro = h("div", { class: "intro" }); main.append(intro);
+  intro.append(opener(esc(SITE), `Comparăm prețul obișnuit (fără promoții) al aceluiași produs în ${META.n_networks} rețele de supermarketuri. ` +
+    `Datele vin de la <a href="https://monitorulpreturilor.info">monitorulpreturilor.info</a>: ${fmt.n(META.n_stores)}${de(META.n_stores)}magazine și ${fmt.n(META.n_products)}${de(META.n_products)}produse, până la ${dmy(META.last_day)}.`), note);
 
   // 2. conclusions
   const sp = (v, label, fv, w = 300, ht = 44) => sparkline(v, w, ht, { label, end: fv, hatch: true });
