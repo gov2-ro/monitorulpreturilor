@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, select, netColor, COPIED, esc, dataBox } from "./app.js";
+import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, select, netColor, COPIED, esc, live, liveFirst, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -17,8 +17,8 @@ try {
   const [cLab, cSel] = select("cat", P.cats.map((c, i) => [i, c.label]), "Categorie: ");
   const take = h("p", { class: "take" }), plot = h("div", { class: "plot" }), foot = h("p", { class: "foot" }), tab = h("div");
   const draw = () => {
-    const c = P.cats[+cSel.value], rows = Object.entries(c.nets).map(([n, v]) => ({ name: n, v: v.med, v2: v.p25, v3: v.p75, n: v.n, low: v.n < LOW_N, color: v.n < LOW_N ? "var(--axis)" : netColor(n), min: v, tip: [n, `mediana: ${fmt.d(v.med, 2)} lei/${c.base}`, `p25–p75: ${fmt.d(v.p25, 2)}–${fmt.d(v.p75, 2)}`, `n = ${v.n} produse`, v.n < LOW_N ? "date puține" : ""].filter(Boolean) })).sort((a, b) => a.v - b.v);
-    const ok = rows.filter((r) => !r.low), lo = ok[0], hi = ok.at(-1), mx = Math.max(...rows.map((r) => r.v3));
+    const c = P.cats[+cSel.value], rows = liveFirst(Object.entries(c.nets).map(([n, v]) => ({ name: n, v: v.med, v2: v.p25, v3: v.p75, n: v.n, low: v.n < LOW_N, color: v.n < LOW_N ? "var(--axis)" : netColor(n), min: v, tip: [n, `mediana: ${fmt.d(v.med, 2)} lei/${c.base}`, `p25–p75: ${fmt.d(v.p25, 2)}–${fmt.d(v.p75, 2)}`, `n = ${v.n} produse`, v.n < LOW_N ? "date puține" : ""].filter(Boolean) })).sort((a, b) => a.v - b.v));
+    const ok = live(rows).filter((r) => !r.low), lo = ok[0], hi = ok.at(-1), mx = Math.max(...rows.map((r) => r.v3));
     take.textContent = ok.length > 1 ? `${c.label}: mediana cea mai mică este la ${lo.name} (${fmt.d(lo.v, 2)} lei/${c.base}), cea mai mare la ${hi.name} (${fmt.d(hi.v, 2)}).` : `${c.label}: prea puține date pentru o comparație.`;
     plot.replaceChildren(); const w = Math.floor(plot.clientWidth || 300);
     dotPlot(plot, w, { rows: rows.map((r) => ({ ...r, v2: r.v2 })), domain: [0, mx * 1.1], showN: true, fmtV: (v) => fmt.d(v, 2), tickFmt: (v) => fmt.d(v, v < 10 ? 1 : 0), label: c.label });

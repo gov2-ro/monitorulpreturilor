@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, levelEnds, mix, heat, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, levelEnds, live, liveFirst, mix, heat, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
@@ -21,7 +21,7 @@ try {
 
   // 1. dot plot
   let e = sec("Nivelul de preț, ultimele 4 săptămâni");
-  const far = [...rows].sort((a, b) => Math.abs(b.v - b.v2) - Math.abs(a.v - a.v2))[0], few = rows.filter((q) => q.n < 1000).map((q) => q.name);
+  const far = [...live(rows)].sort((a, b) => Math.abs(b.v - b.v2) - Math.abs(a.v - a.v2))[0], few = rows.filter((q) => q.n < 1000).map((q) => q.name);
   chartCard(e, { title: "Nivelul de preț al rețelelor", take: `${lo.name} este cu ${pc(lo.v)} sub mediană; ${hi.name} cu ${pc(hi.v)} peste.`,
     foot: `n = ${rng(rows.map((q) => q.n))} produse comune pe rețea · ${period(r.latest_weeks[0], r.latest_weeks.at(-1))} · punctul plin: mediana raporturilor; cercul: media geometrică. Când sunt departe unul de altul (${far.name}: ${fmt.d(far.v)} față de ${fmt.d(far.v2)}), o parte din produse sunt mult mai ieftine, iar produsul obișnuit este mai aproape de mediană.` + (few.length ? ` ${few.join(", ")} ${few.length > 1 ? "au" : "are"} puține produse comune; valoarea este mai puțin sigură.` : ""),
     draw: (host, w) => dotPlot(host, w, { rows, domain: levelDomain(rows), ref: { v: 100, label: "mediana rețelelor" }, showN: true, label: "Nivelul de preț al rețelelor" }),
@@ -31,7 +31,7 @@ try {
   e = sec("Cum s-a schimbat nivelul");
   const mF = r.months[0], mL = r.months.at(-1), md = r.monthly_median, mn = r.monthly_n;
   const sl = order.map((n) => { const id = idOf[n], a = md[id][0], b = md[id].at(-1); return { n, a, b, na: mn[id][0], nb: mn[id].at(-1), d: b - a }; });
-  const big = [...sl].sort((p, q) => Math.abs(q.d) - Math.abs(p.d))[0], lab = (m) => mon(date(m + "-01")) + " " + m.slice(0, 4);
+  const big = [...live(sl, (q) => q.n)].sort((p, q) => Math.abs(q.d) - Math.abs(p.d))[0], lab = (m) => mon(date(m + "-01")) + " " + m.slice(0, 4);
   chartCard(e, { title: "Nivelul rețelelor, prima lună față de ultima", take: `Cea mai mare schimbare: ${big.n}, de la ${fmt.d(big.a)} la ${fmt.d(big.b)} (${sgn(big.d)} puncte).`,
     foot: `Mediana raporturilor pe lună · n = ${rng(sl.flatMap((q) => [q.na, q.nb]))} produse comune pe rețea și lună · ${lab(mF)} are acoperire redusă a colectării.`,
     draw: (host, w) => {
@@ -55,13 +55,13 @@ try {
   // 3. category heatmap (phone: select + dot plot)
   e = sec("Pe categorii");
   const BC = r.by_category, cell = (cat, n) => cat.levels[idOf[n]];
-  let mx = null; BC.forEach((cat) => order.forEach((n) => { const c = cell(cat, n); if (c && c[1] >= 30 && (!mx || Math.abs(c[2] - 100) > Math.abs(mx.v - 100))) mx = { v: c[2], n, cat: cat.categ, k: c[1] }; }));
+  let mx = null; BC.forEach((cat) => live(order, (n) => n).forEach((n) => { const c = cell(cat, n); if (c && c[1] >= 30 && (!mx || Math.abs(c[2] - 100) > Math.abs(mx.v - 100))) mx = { v: c[2], n, cat: cat.categ, k: c[1] }; }));
   const [cLab, cSel] = select("cat", BC.map((c, i) => [i, c.categ]), "Categorie: ");
   const hc = chartCard(e, { title: "Nivelul pe categorii", controls: [cLab], take: `Cea mai mare diferență: ${mx.n}, la ${mx.cat} (${fmt.d(mx.v)}).`,
     foot: `Mediana raporturilor pe categorie (100 = mediana rețelelor); media geometrică în tooltip și în tabel · n în tooltip și în tabel · celulele hașurate au sub 30 de produse comune; celulele goale n-au date · primele ${BC.length} categorii după numărul de comparații · ${period(r.latest_weeks[0], r.latest_weeks.at(-1))}.`,
     draw: (host, w) => {
       if (w < 860) { cSel.parentElement.hidden = false;
-        const cat = BC[+cSel.value], rr = order.map((n) => { const c = cell(cat, n); return c ? { name: n, v: c[2], n: c[1], color: netColor(n), tip: [n, "mediana raporturilor: " + fmt.d(c[2]), "media geometrică: " + fmt.d(c[0]), "n = " + fmt.n(c[1]), c[1] < 10 ? "date puține" : c[1] < 30 ? "puține produse comune" : ""].filter(Boolean), low: c[1] < 10 } : { name: n, v: null }; }).sort((p, q) => (p.v == null) - (q.v == null) || p.v - q.v);
+        const cat = BC[+cSel.value], rr = liveFirst(order.map((n) => { const c = cell(cat, n); return c ? { name: n, v: c[2], n: c[1], color: netColor(n), tip: [n, "mediana raporturilor: " + fmt.d(c[2]), "media geometrică: " + fmt.d(c[0]), "n = " + fmt.n(c[1]), c[1] < 10 ? "date puține" : c[1] < 30 ? "puține produse comune" : ""].filter(Boolean), low: c[1] < 10 } : { name: n, v: null }; }).sort((p, q) => (p.v == null) - (q.v == null) || p.v - q.v));
         const vs = rr.filter((x) => x.v != null).map((x) => x.v);
         dotPlot(host, w, { rows: rr, domain: [Math.min(88, Math.floor(Math.min(...vs) - 1)), Math.max(108, Math.ceil(Math.max(...vs) + 1))], ref: { v: 100, label: "mediana rețelelor" }, showN: true, label: "Nivel pe categorie", empty: "fără date" });
       } else { cSel.parentElement.hidden = true;
@@ -73,14 +73,14 @@ try {
   // 4. pair matrix (phone: select + sorted list)
   e = sec("Rețea față de rețea");
   const P = (a, b) => r.pairwise[idOf[a] + "|" + idOf[b]];
-  let top = null; order.forEach((a) => order.forEach((b) => { const p = P(a, b); if (p && (!top || p[2] > top.v)) top = { a, b, v: p[2], n: p[1] }; }));
+  let top = null; live(order, (n) => n).forEach((a) => live(order, (n) => n).forEach((b) => { const p = P(a, b); if (p && (!top || p[2] > top.v)) top = { a, b, v: p[2], n: p[1] }; }));
   const [pLab, pSel] = select("pair", order.map((n) => [n, n]), "Rețea: ");
   const allN = Object.values(r.pairwise).map((p) => p[1]);
   const pm = chartCard(e, { title: "Cu cât este mai scumpă o rețea decât alta", controls: [pLab], take: `Cea mai mare diferență: ${top.a} este cu ${fmt.d(top.v, 0)} % mai scumpă decât ${top.b}.`,
     foot: `Rând: această rețea; coloană: rețeaua cu care o comparăm; mediana raporturilor, în %; pozitiv = rândul este mai scump · n = ${rng(allN)} produse comune pe pereche · ${period(r.latest_weeks[0], r.latest_weeks.at(-1))} · n în tooltip și în tabel.`,
     draw: (host, w) => {
       if (w < 860) { pSel.parentElement.hidden = false; const a = pSel.value;
-        const rr = order.filter((b) => b !== a && P(a, b)).map((b) => ({ name: b, v: P(a, b)[2], n: P(a, b)[1], color: netColor(b), tip: [`${a} față de ${b}`, "mediana raporturilor: " + fmt.sg(P(a, b)[2]), "media geometrică: " + fmt.sg(P(a, b)[0]), "n = " + fmt.n(P(a, b)[1])] })).sort((p, q) => p.v - q.v);
+        const rr = liveFirst(order.filter((b) => b !== a && P(a, b)).map((b) => ({ name: b, v: P(a, b)[2], n: P(a, b)[1], color: netColor(b), tip: [`${a} față de ${b}`, "mediana raporturilor: " + fmt.sg(P(a, b)[2]), "media geometrică: " + fmt.sg(P(a, b)[0]), "n = " + fmt.n(P(a, b)[1])] })).sort((p, q) => p.v - q.v));
         const m = Math.max(5, Math.ceil(Math.max(...rr.map((x) => Math.abs(x.v))) + 1));
         dotPlot(host, w, { rows: rr, domain: [-m, m], ref: { v: 0, label: "la fel de scumpe" }, showN: true, fmtV: (v) => sgn(v), label: `${a} față de celelalte rețele` });
       } else { pSel.parentElement.hidden = true;

@@ -347,7 +347,7 @@ export function dotPlot(host, w, o) {
   if (o.ref) svg.append(s("line", { x1: X(o.ref.v), x2: X(o.ref.v), y1: top - 4, y2: H - bot, stroke: "var(--ink-2)", "stroke-width": 1 }),
     o.ref.label ? txt(X(o.ref.v), 11, o.ref.label, "", { "text-anchor": "middle" }) : null);
   o.rows.forEach((r, i) => {
-    const y = top + i * rowH + rowH / 2, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null), class: r.low ? "low" : null });
+    const y = top + i * rowH + rowH / 2, g = s("g", { "data-net": r.net || (NETS.includes(r.name) ? r.name : null), class: r.low || isFrozen(r.name) ? "low" : null });
     g.append(s("rect", { x: 0, y: y - rowH / 2, width: w, height: rowH, fill: "transparent", tip: r.tip }));
     const ly = two ? y - 3 : y + 5, lx = netLabel(g, r.name, 0, ly);
     g.append(txt(lx || 0, ly, r.name + (r.star ? " *" : ""), "lbl"));
@@ -355,7 +355,7 @@ export function dotPlot(host, w, o) {
     if (r.v != null) {
       if (r.v2 != null) g.append(s("line", { x1: X(r.v), x2: X(r.v2), y1: y, y2: y, stroke: "var(--axis)", "stroke-width": 2 }),
         s("circle", { cx: X(r.v2), cy: y, r: 5, fill: "var(--surface)", stroke: r.color || "var(--ink)", "stroke-width": 2 }));
-      g.append(s("circle", { cx: X(r.v), cy: y, r: 6, fill: r.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }));
+      g.append(s("circle", isFrozen(r.name) ? { cx: X(r.v), cy: y, r: 5.5, fill: "var(--surface)", stroke: r.color || "var(--ink)", "stroke-width": 2 } : { cx: X(r.v), cy: y, r: 6, fill: r.color || "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }));
       if (!o.noValue) {
         g.append(txt(w - rw + 10, y + 5, fv(r.v), "val"));
         if (!two && o.showN && r.n != null) g.append(txt(w - rw + 56, y + 5, "n = " + fmt.n(r.n) + (r.low ? " · date puține" : "")));
@@ -470,24 +470,29 @@ export function levelRows(ret) {
     if (frozen) notes.push("prețuri neschimbate din " + monLong(date(META.frozen_since + "-01")));
     return { name, v: md, v2: gm, n, frozen, color: netColor(name),
       tip: [name, "mediana raporturilor: " + fmt.d(md), "media geometrică: " + fmt.d(gm), "n = " + fmt.n(n), ...notes] };
-  }).sort((a, b) => a.v - b.v);
+  }).sort((a, b) => a.frozen - b.frozen || a.v - b.v);   // a frozen network goes below the ranked ones
 }
 export const levelDomain = (rows) => [Math.min(88, Math.floor(Math.min(...rows.map((r) => Math.min(r.v, r.v2))) - 1)), Math.max(108, Math.ceil(Math.max(...rows.map((r) => Math.max(r.v, r.v2))) + 1))];
-// cheapest and dearest network: a frozen network (META.frozen) is never cheapest or dearest
-export const levelEnds = (rows) => { const live = rows.filter((r) => !r.frozen); return { lo: live[0], hi: live.at(-1) }; };
+// frozen network (META.frozen, a stale list in the source): never the subject of a "cheapest / dearest / lowest / highest" sentence,
+// never a bold minimum, never in a ranking position. live() drops it from a sentence; liveFirst() keeps it, below the ranked rows.
+export const isFrozen = (n) => (META.frozen || []).includes(n);
+export const live = (a, name = (x) => x.name) => a.filter((x) => !isFrozen(name(x)));
+export const liveFirst = (a, name = (x) => x.name) => [...live(a, name), ...a.filter((x) => isFrozen(name(x)))];
+// cheapest and dearest network
+export const levelEnds = (rows) => { const l = live(rows); return { lo: l[0], hi: l.at(-1) }; };
 // average months between price changes, all networks (changes per product-store per 30 days)
 export const changeMonths = (v) => { const t = v.per_network.reduce((a, x) => [a[0] + x.n_changes, a[1] + x.pair_days], [0, 0]); return t[1] / t[0] / 30; };
 export const changeEvery = (v) => Math.max(1, Math.round(changeMonths(v)));   // headline of variabilitate.html, in whole months
 // headline helpers of the detail pages; the overview (index.html) uses the same ones, so the pages cannot disagree
 export const promoTotal = (P) => Object.values(P.networks).reduce((a, x) => a + x[0], 0);   // promotii.json: real promotions, all networks
-export const storeSpread = (m) => [...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10);   // magazine.json: largest share of products > 10 % apart first
-export const ownLabel = (M) => Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v);   // marci.json: own-label share per network
+export const storeSpread = (m) => liveFirst([...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10));   // magazine.json: largest share of products > 10 % apart first
+export const ownLabel = (M) => liveFirst(Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v), (x) => x.n);   // marci.json: own-label share per network
 export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
 export const TOWN = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
 // geografie.json: strongest town-size effect among networks without copied prices (bucket with >= 30 stores)
 export function townTop(G) {
   let t = null;
-  for (const n of NETS.filter((q) => G.networks.includes(q) && !COPIED.includes(q))) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!t || Math.abs(c.med - 100) > Math.abs(t.v - 100))) t = { n, b, v: c.med, k: c.n }; }
+  for (const n of NETS.filter((q) => G.networks.includes(q) && !COPIED.includes(q) && !isFrozen(q))) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!t || Math.abs(c.med - 100) > Math.abs(t.v - 100))) t = { n, b, v: c.med, k: c.n }; }
   return t;
 }
 
@@ -520,12 +525,14 @@ const BOX = {
   "marci.html": ["Nivelul de preț al mărcilor și al mărcilor proprii, pe rețea.", "Mărcile se compară prin același produs în mai multe rețele: prețul rețelei față de mediana rețelelor. Marca proprie față de mărci: mediana prețului pe kg sau litru în aceeași categorie.", ["Auchan și Penny nu trimit marca: pentru ele găsim marca proprie doar după numele produsului, deci ponderea lor este subestimată.", "Marca proprie față de mărci compară game diferite, nu același produs.", TA]],
   "metodologie.html": ["Metodele și calitatea datelor.", "Vezi secțiunile de mai sus.", [TA]],
 };
+// one sentence for every page that shows a frozen network
+const frozenBox = () => (isFrozen("Cora") ? [`Cora: prețuri neschimbate în sursă din ${monLong(date(META.frozen_since + "-01"))} ${META.frozen_since.slice(0, 4)} (rețea preluată de Carrefour); nu intră în clasamente.`] : []);
 const CATP = ["cost.html", "retele.html", "explorator.html", "populare.html", "marci.html", "produs.html"];   // pages that show categories
 const LOWN = ["populare.html", "marci.html", "retele.html"];   // pages that compare networks on few products
 export const LOW_N = 10;   // a network cell with fewer products than this is grey, with "date puține"
 export function dataBox(extra = {}) {
   const f = location.pathname.split("/").pop() || "index.html", b = BOX[f] || ["", "", []], x = { ...extra };
-  b[2] = [...b[2], "Doar alimente și băuturi din supermarketuri.",
+  b[2] = [...b[2], "Doar alimente și băuturi din supermarketuri.", ...(f === "metodologie.html" ? [] : frozenBox()),
     ...(CATP.includes(f) && META.n_categ_fixed ? [`Categoria este corectată pentru ${fmt.n(META.n_categ_fixed)} de produse (vin, bere, ciocolată, cafea, gumă), după reguli pe nume; categoria sursei rămâne în date.`] : []),
     ...(["index.html", "cost.html"].includes(f) && META.gaps?.length ? [`${META.gaps.map((g) => `Între ${dmy(g.from)} și ${dmy(g.to)}`).join(", ")} colectarea a acoperit puține magazine: zona hașurată, fără date.`, "Peste gol comparăm direct prețurile din aceleași magazine, la capetele golului.", ...(META.frozen?.length ? [`${META.frozen.join(", ")} nu intră în indice: prețurile ei nu s-au schimbat din ${monLong(date(META.frozen_since + "-01"))}.`] : []), "Pe grupe, Eurostat arată variații mai mari decât ale noastre în aceeași perioadă; nu știm încă de ce."] : []),
     ...(LOWN.includes(f) ? [`O celulă cu mai puțin de ${LOW_N} produse este gri și are mențiunea «date puține»; nu intră în titluri și în «cel mai ieftin».`] : [])].filter((t, i, a) => a.indexOf(t) === i);

@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, dataBox, ownLabel } from "./app.js";
+import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, live, dataBox, ownLabel } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -17,9 +17,9 @@ try {
   main.append(callout("Atenție la citire:", `Auchan și Penny nu trimit marca produsului. Pentru ele găsim marca proprie doar după nume, deci ponderea lor este mai mică decât în realitate.`));
   let e = section("Ponderea mărcii proprii în fiecare rețea"); main.append(e);
   chartCard(e, { title: "Produse de marcă proprie, din produsele rețelei",
-    take: `${pl[0].n}: ${fmt.sh(pl[0].v, 0)}; ${pl.at(-1).n}: ${fmt.sh(pl.at(-1).v, 0)}.`,
+    take: `${pl[0].n}: ${fmt.sh(pl[0].v, 0)}; ${live(pl, (q) => q.n).at(-1).n}: ${fmt.sh(live(pl, (q) => q.n).at(-1).v, 0)}.`,
     foot: `n = produse cu preț activ în rețea (${fmt.n(Math.min(...pl.map((q) => q.b)))}–${fmt.n(Math.max(...pl.map((q) => q.b)))}) · lista mărcilor proprii este făcută de mână, pe grup de proprietar (Carrefour și Cora au aceleași mărci) · * Auchan și Penny: doar după nume · Supeco: nicio marcă proprie recunoscută.`,
-    draw: (host, w) => barRows(host, w, { rows: pl.map((q) => ({ name: q.n + (nobr.has(q.n) ? " *" : ""), v: q.v, tip: [q.n, `${fmt.n(q.a)} din ${fmt.n(q.b)} produse`] })), max: Math.max(0.5, Math.ceil(pl[0].v * 10) / 10), fmtV: (v) => fmt.sh(v, 0), tickFmt: (v) => fmt.sh(v, 0), label: "Ponderea mărcii proprii" }),
+    draw: (host, w) => barRows(host, w, { rows: pl.map((q) => ({ name: q.n + (nobr.has(q.n) ? " *" : ""), v: q.v, tip: [q.n, `${fmt.n(q.a)} din ${fmt.n(q.b)} produse`] })), max: Math.max(0.5, Math.ceil(Math.max(...pl.map((q) => q.v)) * 10) / 10), fmtV: (v) => fmt.sh(v, 0), tickFmt: (v) => fmt.sh(v, 0), label: "Ponderea mărcii proprii" }),
     tableNode: table(pl, [["Rețea", (q) => q.n], ["Marcă proprie", (q) => fmt.n(q.a), "n"], ["Produse", (q) => fmt.n(q.b), "n"], ["Pondere", (q) => fmt.sh(q.v, 1), "n"]]) });
 
   e = section("Marca proprie față de mărci, în aceeași categorie"); main.append(e);

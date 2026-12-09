@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat, dataBox, availShares } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat, live, liveFirst, isFrozen, dataBox, availShares } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
@@ -20,7 +20,7 @@ try {
 
   // D1 products per network
   let e = sec("Câte produse are fiecare rețea");
-  const pn = D.per_network, big = pn[0], small = pn.at(-1);
+  const pn = liveFirst(D.per_network), big = pn[0], small = live(pn).at(-1);
   chartCard(e, { title: "Produse cu preț activ, pe rețea",
     take: `${big.name} are cele mai multe produse (${fmt.n(big.live)}); ${small.name} cele mai puține (${fmt.n(small.live)}).`,
     foot: `n = produse cu cel puțin un preț activ în rețea pe ${dmy(D.asof)} · în tabel: produsele cu un preț nou în ultimele ${D.recent_days} de zile și produsele care apar doar în acea rețea · sursa caută doar produsele pe care le-a văzut deja, în afară de scanarea completă săptămânală.`,
@@ -28,7 +28,7 @@ try {
     tableNode: table(pn, [["Rețea", (q) => q.name], ["Produse active", (q) => fmt.n(q.live), "n"], [`Preț nou în ${D.recent_days} de zile`, (q) => fmt.n(q.recent), "n"], ["Doar în această rețea", (q) => fmt.n(q.excl) + `<small>${fmt.sh(q.excl / q.live)}</small>`, "n"]]) });
 
   const J = (a, b) => D.pairs[`${a}|${b}`] || D.pairs[`${b}|${a}`];
-  let best = null; for (const a of ord) for (const b of ord) if (a < b) { const p = J(a, b); if (p && (!best || p[1] > best.j)) best = { a, b, j: p[1], c: p[0] }; }
+  let best = null; for (const a of live(ord, (n) => n)) for (const b of live(ord, (n) => n)) if (a < b) { const p = J(a, b); if (p && (!best || p[1] > best.j)) best = { a, b, j: p[1], c: p[0] }; }
   chartCard(e, { title: "Cât de asemănătoare sunt sortimentele",
     take: `Cea mai mare suprapunere: ${best.a} și ${best.b}, ${fmt.n(best.c)} produse comune (${fmt.sh(best.j)} din produsele celor două la un loc).`,
     foot: "Celula = produse comune / produsele din cel puțin una dintre cele două rețele (indicele Jaccard) · numărul de produse comune în tooltip și în tabel · rețelele, în ordinea numărului de produse.",
@@ -40,7 +40,7 @@ try {
   e = sec("În câte magazine ale rețelei se găsește un produs");
   const BR = Object.entries(D.breadth).map(([net, q]) => ({ net, ...q, lo: q.hist[0] / q.n, hi: q.hist.slice(5).reduce((a, b) => a + b, 0) / q.n }));
   const ramp = [["var(--o1)", "var(--o1t)"], ["var(--o4)", "var(--o4t)"], ["var(--o7)", "var(--o7t)"]];
-  const wide = [...BR].sort((a, b) => b.hi - a.hi)[0], narrow = [...BR].sort((a, b) => a.hi - b.hi)[0];
+  const wide = [...live(BR, (q) => q.net)].sort((a, b) => b.hi - a.hi)[0], narrow = [...live(BR, (q) => q.net)].sort((a, b) => a.hi - b.hi)[0];
   const TA = Object.entries(D.tierA_breadth);
   chartCard(e, { title: "Câte produse sunt în multe sau în puține magazine",
     callout: callout("Limită:", `la ${TA.map(([n]) => n).join(", ")}, sursa copiază lista de prețuri a unui magazin-santinelă în toate celelalte; acolo un produs pare prezent în ${TA.length ? fmt.sh(TA[0][1].med) : "aproape 100 %"} din magazine. Nu arătăm aceste rețele aici.`),
@@ -53,7 +53,7 @@ try {
   const SB = D.size_bucket, SF = D.size_fmt, nb = [...new Set(SB.map((q) => q.net))].sort((a, b) => NETS.indexOf(a) - NETS.indexOf(b)), B = Object.keys(BL);
   const cellB = (n, b) => SB.find((q) => q.net === n && q.bucket === b);
   chartCard(e, { title: "Câte produse are un magazin, după mărimea localității",
-    take: (() => { const p = nb.map((n) => ({ n, a: cellB(n, "<5k") || cellB(n, "5–20k"), b: cellB(n, ">300k") || cellB(n, "100–300k") })).filter((q) => q.a && q.b).sort((x, y) => y.b.med / y.a.med - x.b.med / x.a.med)[0];
+    take: (() => { const p = nb.map((n) => ({ n, a: cellB(n, "<5k") || cellB(n, "5–20k"), b: cellB(n, ">300k") || cellB(n, "100–300k") })).filter((q) => q.a && q.b && !isFrozen(q.n)).sort((x, y) => y.b.med / y.a.med - x.b.med / x.a.med)[0];
       return p ? `La ${p.n}, un magazin din ${BL[p.b.bucket]} are de ${fmt.d(p.b.med / p.a.med, 1)} ori mai multe produse decât unul din ${BL[p.a.bucket]} (mediană ${fmt.n(p.b.med)} față de ${fmt.n(p.a.med)}).` : ""; })(),
     foot: "Mediana produselor cu preț activ pe magazin; doar magazinele citite în ultimele 30 de zile · celulele hașurate au sub 10 magazine · formatul magazinului este în tabel · rețele fără prețuri copiate.",
     draw: (host, w) => heat(host, w, { rows: nb, cols: B.map((b) => BL[b]), lw: w < 640 ? 76 : 100, label: "Produse pe magazin",

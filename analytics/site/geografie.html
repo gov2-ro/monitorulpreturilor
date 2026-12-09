@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc, dataBox, TOWN as BLL, townTop } from "./app.js";
+import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc, live, dataBox, TOWN as BLL, townTop } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
@@ -75,7 +75,7 @@ try {
   // B3 variance decomposition
   e = sec("Diferențe regionale sau locale?");
   const b3all = ord.filter((n) => G.b3[n]).map((n) => ({ net: n, ...G.b3[n] })), b3 = b3all.filter((q) => q.sd_pct >= 0.2), flat = b3all.filter((q) => q.sd_pct < 0.2).map((q) => q.net);
-  const reg = [...b3].filter((q) => !isA(q.net)).sort((a, b) => b.county - a.county)[0];
+  const reg = live([...b3], (q) => q.net).filter((q) => !isA(q.net)).sort((a, b) => b.county - a.county)[0];
   const ramp = [["var(--o7)", "var(--o7t)"], ["var(--o4)", "var(--o4t)"], ["var(--o1)", "var(--o1t)"]], lab3 = ["între județe", "între localitățile din județ", "în aceeași localitate"];
   chartCard(e, { title: "Unde apar diferențele dintre magazinele aceleiași rețele",
     take: reg ? `La ${reg.net}, ${fmt.sh(reg.county)} din diferențele dintre magazine sunt între județe; restul sunt între localități sau între magazinele aceleiași localități.` : "",
@@ -125,7 +125,7 @@ try {
     take: `Un locuitor dintr-o localitate sub 5.000 de locuitori, cu magazin urmărit, are cea mai ieftină rețea la ${fmt.d(vil.cheap_level)}; în București, la ${fmt.d(cap.cheap_level)} (100 = mediana rețelelor).`,
     foot: "Pentru fiecare localitate luăm cea mai ieftină rețea prezentă, după nivelul național al rețelei (mediana raporturilor, pagina Rețele), și facem media ponderată cu populația · nu conține diferențele dintre magazinele aceleiași rețele · localitățile fără magazin urmărit nu intră.",
     draw: (host, w) => dotPlot(host, w, { rows: lrows, domain: [Math.min(94, Math.floor(Math.min(...lrows.map((r) => r.v)) - 1)), Math.max(102, Math.ceil(Math.max(...lrows.map((r) => r.v)) + 1))], ref: { v: 100, label: "mediana rețelelor" }, showN: true, labelW: w < 640 ? 84 : 110, label: "Cea mai ieftină rețea din localitate" }),
-    tableNode: table(B.map((b) => ({ b, ...C3[b] })), [["Grupă", (r) => BL[r.b]], ["Nivel", (r) => fmt.d(r.cheap_level), "n"], ...ord.map((n) => [`Cea mai ieftină: ${n}`, (r) => fmt.sh(r.cheap_share[n] || 0), "n"])]) });
+    tableNode: table(B.map((b) => ({ b, ...C3[b] })), [["Grupă", (r) => BL[r.b]], ["Nivel", (r) => fmt.d(r.cheap_level), "n"], ...live(ord, (n) => n).map((n) => [`Cea mai ieftină: ${n}`, (r) => fmt.sh(r.cheap_share[n] || 0), "n"])]) });
   // B4 county map: share of the population with a cheap network in its own locality
   const b4 = G.b4, b4m = Object.fromEntries(b4.map((c) => [c.county, c])), cn = G.cheap_nets.join(", ");
   const low = b4.slice(0, 3), totP = b4.reduce((a, c) => a + c.pop, 0), totC = b4.reduce((a, c) => a + c.cheap_share * c.pop, 0);
