@@ -97,7 +97,7 @@ try {
     rows.push({ total: true, v: R.map((r) => r.cost_week), m: min(R.map((r) => r.cost_week)) });
     const cell = (r, j) => { const x = r.v[j]; if (r.total) return x === r.m ? `<b>${fmt.d(x, 2)}</b>` : fmt.d(x, 2);
       if (!x) return "–"; const t = fmt.d(x[0], 2); return `<a href="produs.html#id=${x[1]}">${x[0] === r.m ? `<b>${t}</b>` : t}</a>`; };
-    const w = table(rows, [["Articol", (r) => (r.total ? `<b>Total pe articolele comune</b><small>lei pe săptămână</small>` : esc(r.it.label))], ["Buc./săpt.", (r) => (r.total ? "" : fmt.d(r.it.qty_per_week, 2)), "n"],
+    const w = table(rows, [["Articol", (r) => (r.total ? `<b>Total pe articolele comune</b><small>lei pe săptămână</small>` : esc(r.it.label))], ["Cantitate pe săptămână", (r) => (r.total ? "" : fmt.d(r.it.qty_per_week, 2)), "n"],
       ...R.map((n, j) => [n.network, (r) => cell(r, j), "n"])]);
     return w; };
   const bc = chartCard(e, { title: "Costul coșurilor, în lei pe săptămână", take: "", foot: "",
