@@ -569,6 +569,7 @@ def build_geo_json(db, geo, sg, outdir, P):
 
 
 # ------------------------------------------------------------------ locality page (localitate.html)
+LOC_MIN_COMMON = 0.5   # a locality basket needs this share of the items common to the ranked networks
 def build_localities(db, geo, sg, outdir, last):
     """loc-index.json (one row per UAT with an active store) and loc/<county>.json (detail of each UAT).
     Method: docs/analytics-methods.md, section "Locality page"."""
@@ -645,8 +646,8 @@ def build_localities(db, geo, sg, outdir, last):
                 break
             cand.remove(min(cand, key=lambda n: len(per[n])))
         out = {"id": b["id"], "t": len(items), "c": 0, "r": [],
-               "u": sorted([nname(n), len(per[n])] for n in per if n not in cand or len(cand) < 2 or not common)}
-        if len(cand) < 2 or not common:
+               "u": sorted([nname(n), len(per[n])] for n in per if n not in cand or len(cand) < 2 or len(common) < LOC_MIN_COMMON * len(items))}
+        if len(cand) < 2 or len(common) < LOC_MIN_COMMON * len(items):
             return out
         r = []
         for n in cand:
