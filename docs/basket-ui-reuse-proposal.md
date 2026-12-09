@@ -1,7 +1,7 @@
 # Proposal: what the dashboard reuses from the old basket UI
 
 Date: 2026-12-10. Author: mp-local-1012 (Fable). Brief: `docs/briefs/2026-12-10-zeus-basket-ui-reuse.md`.
-Status: **waits for the owner**. No build starts before the owner's yes.
+Status: **decided by the owner on 2026-12-10**. Build A, C, D (brief `docs/briefs/2026-12-10-reuse-acd.md`) and B (brief `docs/briefs/2026-12-10-reuse-b-localitate.md`). Fuel (E): out for now. Source name: "ANPC / Consiliul Concurenței". B: no GPS for now, a locality (UAT) selector instead. The text below is the proposal as first written.
 
 - Old site: branch `origin/gh-pages` (`bb86dfd`, last edition 2026-09-03), generators `generate_site.py` and `build_*.py`. It stays; this proposal deletes nothing.
 - Dashboard: `analytics/site/` (alimente.gov2.ro), 14 pages, methods in `docs/analytics-methods.md`.
