@@ -462,7 +462,7 @@ def build_baskets(db, meta, frozen=frozenset()):
                 continue
             tot, ok = 0.0, True
             for it in items:
-                c = [x for x in (item_price(it, n, i) for n in nets_seen) if x is not None]
+                c = [x for x in (item_price(it, n, i) for n in nets_seen if n not in frozen) if x is not None]   # stale prices of a frozen network must not set the cheapest line
                 if not c:
                     ok = False
                     break
