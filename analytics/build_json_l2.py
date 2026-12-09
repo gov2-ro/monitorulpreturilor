@@ -897,7 +897,7 @@ def build_locations(db, geo, sg, outdir, last):
 
     mask = {n: 1 << i for i, n in enumerate(order)}
     out = {"asof": day_str(last), "nets": order, "stale": stale, "buckets": BKT, "near_km": NEAR_KM,
-           "n_stores": len(S), "n_loc": len(un), "pop": POP, "pop_any": pany, "n_counties": len(cpop),
+           "n_stores": len(S), "n_loc": len(un), "n_bif": sum(s["county"] in ("București", "Ilfov") for s in S), "pop": POP, "pop_any": pany, "n_counties": len(cpop),
            "pts": [[round(s["lat"], 4), round(s["lon"], 4), order.index(s["net"])] for s in sorted(S, key=lambda s: s["id"])],
            "umask": sorted(sum(mask[n] for n in v) for v in un.values()),
            "size": size, "ladder": ladder, "reach": reach, "cities": cities, "spacing": spacing, "wage": wage}
