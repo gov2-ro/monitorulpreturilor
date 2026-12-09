@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, applySel, lin, niceTicks, netColor, NETS, dom100, gapSpans, gapText, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, esc, applySel, lin, niceTicks, netColor, NETS, dom100, gapSpans, gapText, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
@@ -89,6 +89,17 @@ try {
   const B = c.baskets, jumps = B.reduce((a, b) => a + b.jumps.length, 0);
   const [bLab, bSel] = select("bk", B.map((b) => [b.id, b.name]), "Coș: ");
   const bk = () => B.find((b) => b.id === bSel.value);
+  const MONTH = 52 / 12;   // weekly cost -> monthly cost
+  // item table: rows = items, columns = ranked networks (cheapest total first); the cheapest price of a row is bold; the last row is the total on the common items
+  const itemTable = (b) => {
+    const R = b.per_network_latest, min = (v) => Math.min(...v.filter((x) => x != null));
+    const rows = b.items.map((it) => { const v = R.map((r) => it.prices[r.id]), m = min(v.map((x) => x && x[0])); return { it, v, m, _low: !it.common }; });
+    rows.push({ total: true, v: R.map((r) => r.cost_week), m: min(R.map((r) => r.cost_week)) });
+    const cell = (r, j) => { const x = r.v[j]; if (r.total) return x === r.m ? `<b>${fmt.d(x, 2)}</b>` : fmt.d(x, 2);
+      if (!x) return "–"; const t = fmt.d(x[0], 2); return `<a href="produs.html#id=${x[1]}">${x[0] === r.m ? `<b>${t}</b>` : t}</a>`; };
+    const w = table(rows, [["Articol", (r) => (r.total ? `<b>Total pe articolele comune</b><small>lei pe săptămână</small>` : esc(r.it.label))], ["Buc./săpt.", (r) => (r.total ? "" : fmt.d(r.it.qty_per_week, 2)), "n"],
+      ...R.map((n, j) => [n.network, (r) => cell(r, j), "n"])]);
+    return w; };
   const bc = chartCard(e, { title: "Costul coșurilor, în lei pe săptămână", take: "", foot: "",
     draw: (host, w) => {
       const cols = w < 640 ? 1 : 2, gap = 16, pw = Math.floor((w - gap * (cols - 1)) / cols), grid = h("div", { class: "grid-sm", style: `grid-template-columns:repeat(${cols},${pw}px)` }); host.append(grid);
@@ -98,15 +109,16 @@ try {
         lineChart(p, pw, { x, series: [{ v, name: b.name, color: "var(--ink)" }], domain: [med * 0.85, med * 1.15], h: 150, compact: true, end: true, hatch: gaps, fmtV: (z) => fmt.d(z, 1) + " lei" });
       }
       const bar = h("div", { class: "ctl", style: "margin-top:24px" }, [bLab]); host.append(bar);
-      const b = bk(), rowsN = b.per_network_latest.filter((r) => r.cost_week != null).map((r) => ({ name: r.network, v: r.cost_week, n: r.items_common, color: netColor(r.network), tip: [r.network, `${fmt.d(r.cost_week, 2)} lei pe săptămână`, `n = ${r.items_common} din ${r.items_total} articole comparate`, `găsite: ${r.items_found} din ${r.items_total}`] }));
+      const b = bk(), rowsN = b.per_network_latest.filter((r) => r.cost_week != null).map((r) => ({ name: r.network, v: r.cost_week, n: r.items_common, color: netColor(r.network), tip: [r.network, `${fmt.d(r.cost_week, 2)} lei pe săptămână`, `${fmt.d(r.cost_week * MONTH, 2)} lei pe lună`, `n = ${r.items_common} din ${r.items_total} articole comparate`, `găsite: ${r.items_found} din ${r.items_total}`] }));
       const lo = Math.min(...rowsN.map((r) => r.v)), hi = Math.max(...rowsN.map((r) => r.v)), pad = (hi - lo) * 0.15 || 1;
       dotPlot(host, w, { rows: rowsN, domain: [Math.floor(lo - pad), Math.ceil(hi + pad)], showN: true, fmtV: (z) => fmt.d(z, 1), label: "Costul coșului pe rețele" });
+      host.append(h("h4", { style: "margin:24px 0 8px;font:600 14px/1.3 var(--f-data)", text: "Articolele coșului, prețul obișnuit pe rețea" }), itemTable(b));
     },
-    tableNode: table(B.flatMap((b) => b.per_network_latest.map((r) => ({ b: b.name, ...r }))), [["Coș", (r) => r.b], ["Rețea", (r) => r.network], ["Cost pe săptămână (lei)", (r) => fmt.d(r.cost_week, 2), "n"], ["Articole comune", (r) => `${r.items_common} din ${r.items_total}`, "n"], ["Articole găsite", (r) => `${r.items_found} din ${r.items_total}`, "n"]], { limit: 15 }) });
+    tableNode: table(B.flatMap((b) => b.per_network_latest.map((r) => ({ b: b.name, ...r }))), [["Coș", (r) => r.b], ["Rețea", (r) => r.network], ["Cost pe săptămână (lei)", (r) => fmt.d(r.cost_week, 2), "n"], ["Cost pe lună (lei)", (r) => fmt.d(r.cost_week * MONTH, 2), "n"], ["Articole comune", (r) => `${r.items_common} din ${r.items_total}`, "n"], ["Articole găsite", (r) => `${r.items_found} din ${r.items_total}`, "n"]], { limit: 15 }) });
   const bNote = () => { const b = bk(), r = b.per_network_latest.filter((z) => z.cost_week != null).sort((p, q) => p.cost_week - q.cost_week);
     bc.setTake(`${b.name}: cel mai ieftin la ${r[0].network} (${fmt.d(r[0].cost_week, 1)} lei pe săptămână), cel mai scump la ${r.at(-1).network} (${fmt.d(r.at(-1).cost_week, 1)} lei).`);
     bc.setFoot(`Rețelele sunt comparate pe ${b.common_items} din ${b.items_total} articole, cele pe care le au toate rețelele clasate · săptămâna ${dmy(b.as_of)}` + (b.unranked.length ? ` · neclasate (prea puține articole): ${b.unranked.map((u) => `${u.network} (${u.items_found})`).join(", ")}` : "") +
-      ` · cel mai ieftin preț mediu de rețea pe articol, doar săptămâni cu toate articolele; salturi de peste 15 % între săptămâni: ${jumps}.`); };
+      ` · cel mai ieftin preț mediu de rețea pe articol, doar săptămâni cu toate articolele; salturi de peste 15 % între săptămâni: ${jumps}. Coșurile conțin doar produse de cămară, nu cumpărăturile complete. Costul pe lună este costul pe săptămână × 52/12. Tabelul: preț obișnuit, cel mai mic de pe rând îngroșat; rândurile gri nu intră în total (lipsesc la o rețea).`); };
   bSel.onchange = () => { bNote(); bc.redraw(); }; bNote();
   applySel();
   main.append(dataBox());
