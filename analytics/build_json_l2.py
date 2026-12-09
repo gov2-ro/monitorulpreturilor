@@ -253,9 +253,18 @@ def write_search(outdir, P):
     return len(parts)
 
 
-def build_savings(P):
+SAVINGS_CAP = 150   # items per category in produse.json (filters on the page need rows to work on)
+
+
+def build_savings(P, db=None):
     bycat = defaultdict(list)
+    # a code that holds several packs (pack_ambiguous) shows a false gap: leave it out
+    amb = {r[0] for r in db.execute("SELECT product_id FROM products_attr WHERE pack_ambiguous = 1")} if db is not None else set()
+    n_amb = 0
     for cid, pid, m4 in P["savings_src"]:
+        if pid in amb:
+            n_amb += 1
+            continue
         lo = min(m4, key=m4.get)
         hi = max(m4, key=m4.get)
         gap = m4[hi] - m4[lo]
@@ -264,8 +273,9 @@ def build_savings(P):
     top = sorted(bycat, key=lambda c: -len(bycat[c]))[:12]
     out = []
     for c in top:
-        lst = sorted(bycat[c], key=lambda x: -x["gap"])[:15]
+        lst = sorted(bycat[c], key=lambda x: -x["gap"])[:SAVINGS_CAP]
         out.append({"cat": clabel(c), "n": len(bycat[c]), "items": lst})
+    log.info("savings: %d rows removed (pack_ambiguous), %d categories, %d items", n_amb, len(out), sum(len(c["items"]) for c in out))
     return out
 
 
@@ -572,7 +582,7 @@ def main():
     P = build_products(db, a.out, sg, wf, a.limit_products, last)
     nshards = write_search(a.out, P)
     write(a.out, "produse.json", {"weeks": [day_str(d) for d in P["weeks"]], "asof": day_str(last), "shards": nshards,
-                                  "n": len(P["search"]), "savings": build_savings(P),
+                                  "n": len(P["search"]), "savings": build_savings(P, db),
                                   "tier_a": [nname(n) for n in TIER_A]})
     t = time.time()
     write(a.out, "disponibilitate.json", build_avail(db, geo, P, sg, wf, last))

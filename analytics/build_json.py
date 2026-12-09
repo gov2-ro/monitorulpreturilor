@@ -423,14 +423,19 @@ def build_baskets(db, meta):
     wk = [r[0] for r in db.execute("SELECT DISTINCT day FROM nd ORDER BY day")]
     carry = BASKET_CARRY // 7
 
-    def item_price(it, net, i):
+    def item_pick(it, net, i):
+        # (price, product id) of the cheapest substitute; carry forward at most `carry` weeks
         for k in range(carry + 1):
             if i - k < 0:
                 break
-            c = [price[(pid, net, wk[i - k])] for pid in it["product_ids"] if (pid, net, wk[i - k]) in price]
+            c = [(price[(pid, net, wk[i - k])], pid) for pid in it["product_ids"] if (pid, net, wk[i - k]) in price]
             if c:
                 return min(c)
         return None
+
+    def item_price(it, net, i):
+        r = item_pick(it, net, i)
+        return r[0] if r else None
 
     out = []
     for b in cfg:
@@ -471,9 +476,20 @@ def build_baskets(db, meta):
                            "cost_week": round(sum(items[j]["qty_per_week"] * per[n][j] for j in common), 2),
                            "items_common": len(common), "items_found": len(per[n]), "items_total": len(items)})
         ranked.sort(key=lambda x: x["cost_week"])
+        # item table (latest week): label, weekly quantity, common flag, and per ranked network [price, product id]
+        item_rows = []
+        for j, it in enumerate(items):
+            pk = {r["id"]: item_pick(it, r["id"], len(wk) - 1) for r in ranked}
+            item_rows.append({"label": it["label"], "qty_per_week": it["qty_per_week"], "common": j in common,
+                              "prices": {r["id"]: ([round(pk[r["id"]][0], 3), pk[r["id"]][1]] if pk[r["id"]] else None) for r in ranked}})
+        if log.isEnabledFor(logging.DEBUG):
+            for r in ranked:
+                tot = sum(x["qty_per_week"] * x["prices"][r["id"]][0] for x in item_rows if x["common"])
+                log.debug("basket check %-8s %-10s items sum %8.2f cost_week %8.2f %s", b["id"], r["network"], tot, r["cost_week"],
+                          "OK" if abs(tot - r["cost_week"]) <= 0.01 else "MISMATCH")
         unranked = [{"network": nname(n), "items_found": len(per[n])} for n in per if n not in cand]
         out.append({"id": b["id"], "name": b["name_ro"], "items_total": len(items), "series": series,
-                    "per_network_latest": ranked, "unranked": unranked, "common_items": len(common),
+                    "per_network_latest": ranked, "unranked": unranked, "common_items": len(common), "items": item_rows,
                     "jumps": jumps, "as_of": day_str(wk[-1])})
     return out
 

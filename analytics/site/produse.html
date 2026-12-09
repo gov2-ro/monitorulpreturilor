@@ -39,15 +39,19 @@ try {
   e = sec("Unde economisești cel mai mult");
   const S = P.savings, top = S.flatMap((c) => c.items).sort((a, b) => b.gap - a.gap)[0];
   const [cLab, cSel] = select("cat", S.map((c, i) => [i, `${c.cat} (${fmt.n(c.n)})`]), "Categorie: ");
+  const nets = [...new Set(S.flatMap((c) => c.items.map((x) => x.lo[0])))].sort((a, b) => a.localeCompare(b, "ro"));
+  const [nLab, nSel] = select("lo", [["", "toate rețelele"], ...nets.map((n) => [n, n])], "Cel mai ieftin la: ");
+  const [gLab, gSel] = select("pct", [[0, "toate"], [25, "cel puțin 25 %"], [50, "cel puțin 50 %"], [100, "cel puțin 100 %"]], "Diferență minimă: ");
   const body = h("div");
-  const draw = () => { const c = S[+cSel.value]; body.replaceChildren(table(c.items.map((x) => ({ ...x })), [
+  const draw = () => { const c = S[+cSel.value], rows = c.items.filter((x) => (!nSel.value || x.lo[0] === nSel.value) && x.pct >= +gSel.value);
+    body.replaceChildren(rows.length ? table(rows, [
     ["Produs", (x) => `<a href="produs.html#id=${x.id}">${esc(x.name)}</a>`], ["Cel mai ieftin", (x) => `${fmt.lei(x.lo[1])}<small>${x.lo[0]}</small>`, "n"],
-    ["Cel mai scump", (x) => `${fmt.lei(x.hi[1])}<small>${x.hi[0]}</small>`, "n"], ["Diferență", (x) => `${fmt.lei(x.gap)}<small>+${fmt.pct(x.pct, 0)}</small>`, "n"], ["Rețele", (x) => x.nn, "n"]], { limit: 10 })); };
-  cSel.onchange = draw;
+    ["Cel mai scump", (x) => `${fmt.lei(x.hi[1])}<small>${x.hi[0]}</small>`, "n"], ["Diferență", (x) => `${fmt.lei(x.gap)}<small>+${fmt.pct(x.pct, 0)}</small>`, "n"], ["Rețele", (x) => x.nn, "n"]], { limit: 10 }) : h("p", { class: "foot", text: "Niciun produs." })); };
+  cSel.onchange = nSel.onchange = gSel.onchange = draw;
   e.append(h("figure", { class: "cc" }, [h("h3", { text: "Cea mai mare diferență de preț între rețele, pe categorii" }),
     h("p", { class: "take", html: `Cea mai mare diferență în lei: ${esc(top.name)}, ${fmt.lei(top.gap)} între ${top.lo[0]} și ${top.hi[0]}.` }),
-    h("div", { class: "ctl" }, [cLab]), h("div", { class: "plot" }, body),
-    h("p", { class: "foot", text: `n = produse cu preț obișnuit în cel puțin 3 rețele (în paranteză, pe categorie) · media ultimelor 4 săptămâni a medianei pe rețea · diferența = cel mai scump minus cel mai ieftin · regula B scoate prețurile de rețea sub 0,5 sau peste 2 ori mediana · până la ${dmy(P.asof)}. Comparăm același cod de produs, nu gramaje; o diferență de peste 100 % poate fi o eroare a sursei (alt ambalaj sub același cod).` })]));
+    h("div", { class: "ctl" }, [cLab, nLab, gLab]), h("div", { class: "plot" }, body),
+    h("p", { class: "foot", text: `n = produse cu preț obișnuit în cel puțin 3 rețele (în paranteză, pe categorie; fără codurile cu ambalaje posibil diferite) · lista are cel mult 150 de produse pe categorie, cele cu diferența cea mai mare în lei; filtrele lucrează pe ele · media ultimelor 4 săptămâni a medianei pe rețea · diferența = cel mai scump minus cel mai ieftin · regula B scoate prețurile de rețea sub 0,5 sau peste 2 ori mediana · până la ${dmy(P.asof)}. Comparăm același cod de produs, nu gramaje; o diferență de peste 100 % poate fi o eroare a sursei (alt ambalaj sub același cod).` })]));
   draw();
   main.append(dataBox());
 } catch (e) { fail(e); }
