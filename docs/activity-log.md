@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-10 — Proposal: reuse from the old basket UI (request via zeus-0812)
+
+- **Done:** compared the 22 pages of the old site (`origin/gh-pages` `bb86dfd`, extracted to a scratch folder) with the 14 dashboard pages. Proposal `docs/basket-ui-reuse-proposal.md`: rework the basket detail (A) and a locality page "Lângă mine" (B); reuse the open-data list (C) and two savings filters (D); fuel is an owner decision (E); stories optional (F); leave the rest. Backlog items A–F added. No code changed, nothing built.
+- **Hard:** the dashboard pages render from JS, so their content came from `app.js` (`SECTIONS`, `BOX`) and the JSON shapes, not from the HTML. The full database on DCx2 did not open in this session, so gas freshness is not checked.
+- **Decided:** take ideas and views only, no figure from the old generators. Read in the code, not measured: `build_baskets.py`, `build_anomalies.py` and `build_categories.py` read only the rows of the last `price_date` and take the lowest store price, promotions included; `load_price_index` has no date filter. Alternative (port the old builders) costs a second set of methods that disagree with `docs/analytics-methods.md`.
+- **Found:** `cost.json` shows 98–99 % of the stores with a new posting in each week of November, but the backlog still lists the upstream outage since 2026-11-06. New backlog item to probe and close.
+
 ### 2026-12-08 — Review of the groups build; upload
 
 **Done:** Opus review of the Sonnet build. Two fixes (642fbe1): the Eurostat cell also shows our change for the same months (`ours_same`), because our "Schimbare" runs to Nov and Eurostat to Oct; frozen networks (`META.frozen`, Cora) no longer count as cheapest or dearest on "Pe scurt" and "Rețele". Copied the new `sanity.txt` into the site data. Uploaded with the owner's yes: release 20261208-2345-642fbe120651, 18 files, 1.03 MB sent. Live: headline "+1,1 % în șapte luni", "Pe grupe" table, Penny cheapest (96,7).
