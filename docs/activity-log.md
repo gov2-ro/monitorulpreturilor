@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-10 — Tab navigation, site name, overview page "Sinteză" (builder: Opus; review: Fable)
+
+- **Done:** owner request after the local preview. Header in two rows (was three): brand, section tabs and date; then the pages of the active section, joined to its tab. Site name "Prețuri în supermarketuri" in one constant (`SITE`, `app.js`). New first tab "Sinteză" = `index.html`: intro from `meta.json`, 9 conclusion cards with sparklines, then the "Pe scurt" charts. "Pe scurt" is no longer a separate page; "Prețuri" starts with "Evoluție". Headline helpers moved to `app.js` and shared with 7 detail pages. Licence line narrowed the same day (b4f2969): CC BY 4.0 for our calculations only.
+- **Measured:** the agent ran 64 page loads (15 pages + product + locality, 1280 and 390 px, light and dark): 0 console errors, 0 sideways scroll; each card number compared with its detail page. Review run on the preview (4 pages, 2 widths): 0 errors.
+- **Hard:** the owner's draft name "Prețuri rețele supermarket" is a cluster of three nouns; Fable chose "Prețuri în supermarketuri" and told the owner. Two cards (basket, largest product gap) would name frozen Cora as an extreme.
+- **Decided:** those two cards are dropped, "Disponibilitate" added; cost: the overview has no basket number until the frozen rule is applied on the detail pages (backlog). One summary page, not two: a separate "Pe scurt" would repeat the overview.
+
 ### 2026-12-10 — Reuse build: basket items, open data, savings filters, "Localitatea mea" (builders: Sonnet, Opus; review: Fable)
 
 - **Done:** owner's yes 2026-12-10 (fuel out; source name "ANPC / Consiliul Concurenței"; no GPS, a UAT selector). Briefs `docs/briefs/2026-12-10-reuse-acd.md` (Sonnet, branch `feat/reuse-acd`) and `docs/briefs/2026-12-10-reuse-b-localitate.md` (Opus, branch `feat/reuse-b-localitate`), both merged to local `main`. A: `cost.json` baskets carry `items`; table on `cost.html`; monthly = weekly × 52/12. C: "Date deschise" on `metodologie.html` (20 file lines). D: savings cap 15 → 150 for each category, filters "Cel mai ieftin la" and "Diferență minimă", `pack_ambiguous` products dropped. B: `build_localities` in `build_json_l2.py`, `localitate.html`, nav entry.
