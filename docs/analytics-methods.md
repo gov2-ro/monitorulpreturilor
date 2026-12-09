@@ -79,6 +79,21 @@ Order: `build_panel.py` → `build_json.py` → `build_geo.py --db SRC --scan --
 - New listings: first API row of a product in a network, per month. Delistings and product life are not measurable.
 - Classes: "peste tot" = ≥ 5 networks and median non-Tier-A breadth ≥ 50 %; "multe rețele, puține magazine" = ≥ 5 networks, below 50 %; "2–4 rețele"; "o singură rețea".
 
+### Locality page (`localitate.html`)
+Code: `build_json_l2.py::build_localities` (stage `json_l2`; `--only-loc` builds only these files). Brief: `docs/briefs/2026-12-10-reuse-b-localitate.md`.
+- Files: `loc-index.json` (one row for each UAT with an active consumer store: id, name, county, population, stores, network bit mask; plus the national levels and the county file keys) and `loc/<county key>.json` (the detail of each UAT; key = ASCII county name of `geo_names`, lower case, spaces as `-`). București is one UAT (sectors are not separate UATs).
+- Stores: active stores of `stores_geo`, without B2B. Store index: `store_rel` (≥ 50 products) for non-Tier-A, `store_ta.idx` (read prices) for Tier-A; the same helper (`store_indices`) feeds `geografie.json`. No index: "date puține". Map link: `stores_dim` lat, lon to openstreetmap.org.
+- Cheapest network present: the present network with the lowest national level (median ratio, `retele.json`), as in "Geography and town size".
+- Baskets (`config/baskets.json`):
+  - Store price = the last posting of the store-product, live (end day after the last day − 4, as "active") and regular (`promo_flag = 0`). Tier-A: only store-products with `a_state.status` ≥ 1 (read or confirmed). The price comes from `postings`, not from `a_state`; `a_state` only filters. Reason: one source for all networks, the same "live" rule as the product pages. Measured 2026-12-10: for the basket products, `a_state` and the live posting agree on 22,406 Tier-A store-products and differ on 2,215 (mostly status 2, where the posting is newer or the promo flag differs).
+  - Rule A: drop a store price outside 0.30–3.0 × the cross-network median of the product (regular network medians after rule B, latest week with data). Measured: 728 store prices dropped (mostly pack mismatches: Mega sugar 31.99 against 4.49; Penny instant coffee 23.75 against 1.00).
+  - Network price in the UAT = median of its stores; item price = the lowest over the substitute products.
+  - Ranking: the loop of `build_baskets` (networks with ≥ half of the items; drop the network with the fewest items until ≥ 60 % of the items are common, or 3 networks remain). A UAT needs ≥ 2 ranked networks and ≥ 1 common item; otherwise the page shows "Prea puține date pentru coș".
+  - "În țară" = the same calculation on all the network's stores in the country (same filters, same common items). It is not the weekly basket of `cost.json`: that one uses the Monday medians of `net_day` and can be a week older (measured: Kaufland bread 9.59 on the last Monday, 10.59 on the last day).
+- Measured 2026-12-10: 793 UATs, 4,082 stores. UATs with ≥ 2 ranked networks: camara 315, student 314, copt 313, sarbatori 296. Median common items: 7 of 11, 5 of 8, 6 of 8, 6 of 9. Tier-A share of the UAT × network basket prices: 43–47 %. In 55 UATs (camara) fewer than half of the items are common: the loop stops at 3 networks. The page shows "X din Y produse".
+- Local against national (camara, median |local / national − 1|): Lidl, Kaufland, Penny, Supeco 0.00 % (p90 0–2.7 %); Profi 0.9 %, Mega 1.9 %, Carrefour 2.8 %, Auchan 1.7 % (p90 up to 14.5 %).
+- Limits: Tier-A prices are copied between stores, so their local basket is close to the national one; baskets hold pantry products only; one store is one observation, not an average; the UAT of a store comes from the source (some store names name another town).
+
 ## Level 3: unit price, "Merită acum?", promotions, explorer, popular products, OFF
 Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--attr`; tables in `data/analytics.db`), `analytics/build_json_l3.py` (edits `p/*.json`, search shards; writes the level-3 files). Brief: `docs/briefs/2026-12-06-analytics-level3.md`. Order: level 2 builders, then `build_l3.py --scan --posts --attr`, then `build_json_l3.py`.
 

@@ -113,6 +113,7 @@ try {
 
   // C3 / B4: presence and the cheapest network nearby
   e = sec("Ce rețele sunt aproape");
+  e.append(h("p", { class: "lead" }, [h("a", { href: "localitate.html", text: "Localitatea mea" }), ": rețelele, magazinele și coșurile dintr-o localitate."]));
   const C3 = G.c3, lv = G.levels;
   const vil = C3["<5k"], cap = C3[">300k"];
   chartCard(e, { title: "Cât din populație are rețeaua în propria localitate",
