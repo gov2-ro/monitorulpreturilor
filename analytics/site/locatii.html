@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unde sunt magazinele · Prețuri în supermarketuri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><header class="top"></header><main></main><footer id="foot"></footer>
+<script type="module">
+import { h, s, fmt, get, boot, fail, opener, section, chartCard, table, dotPlot, stackRows, barRows, heat, chipRow, sel, netColor, lin, niceTicks, dataBox } from "./app.js";
+await boot();
+const main = document.querySelector("main");
+const de = (n) => (n % 100 === 0 || n % 100 >= 20 ? " de " : " ");   // Romanian: "20 de magazine", "9 rețele"
+const nw = (n, w) => fmt.n(n) + de(n) + w;
+const BL = { "<5k": "sub 5.000", "5–20k": "5.000–20.000", "20–100k": "20.000–100.000", "100–300k": "100.000–300.000", ">300k": "București" };
+const RAMP = ["o1", "o2", "o4", "o5", "o7"];   // town size: light = small place, dark = București
+const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
+const km = (m) => (m < 1000 ? fmt.n(Math.round(m / 10) * 10) + " m" : fmt.d(m / 1000, 1) + " km");
+
+// equirectangular projection with the cos(latitude) correction (as the county map of geografie.html)
+function proj([x0, y0, x1, y1], w) {
+  const k = Math.cos((((y0 + y1) / 2) * Math.PI) / 180), sc = w / ((x1 - x0) * k);
+  return { H: Math.round((y1 - y0) * sc), kmPx: sc / 111.32, P: (lo, la) => [(lo - x0) * k * sc, (y1 - la) * sc] };
+}
+const ring = (r, P) => "M" + r.map(([lo, la]) => P(lo, la).map((v) => v.toFixed(1)).join(",")).join("L") + "Z";
+const pathOf = (g, P) => (g.type === "Polygon" ? [g.coordinates] : g.coordinates).map((p) => p.map((r) => ring(r, P)).join("")).join("");
+
+try {
+  const [L, gj, bj] = await Promise.all([get("locatii"), fetch("data/judete.geojson").then((r) => r.json()), fetch("data/bucuresti.geojson").then((r) => r.json())]);
+  const stale = new Set(L.stale), live = L.nets.filter((n) => !stale.has(n)), Z = L.size;
+  const u20 = (n) => Z[n].u20 / Z[n].n, rk = [...live].sort((a, b) => u20(b) - u20(a)), hi = rk[0], lo = rk.at(-1);
+  main.append(opener(`${hi}: <mark>${fmt.sh(u20(hi), 1)}</mark> din magazine sunt în localități sub 20.000 de locuitori. ${lo}: ${fmt.sh(u20(lo), 1)}.`,
+    `${nw(L.n_stores, "magazine")} în ${nw(L.n_loc, "localități")} · ${L.nets.length} rețele`));
+  const sec = (t) => { const e = section(t); main.append(e); return e; };
+
+  // ---------------- 1. map
+  let e = sec("Harta magazinelor");
+  // inset frame: the sectors of București plus a margin of about 7 km of Ilfov (the outer Ilfov communes fall outside; the dense core is the point)
+  const bb = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const f of bj.features) if (f.properties.kind === "sector") for (const p of f.geometry.coordinates) for (const r of p) for (const [x, y] of r) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); }
+  bb[0] -= 0.09; bb[2] += 0.09; bb[1] -= 0.065; bb[3] += 0.065;
+  const byNet = L.nets.map(() => []);
+  for (const p of L.pts) byNet[p[2]].push(p);
+  const inBox = (p) => p[1] >= bb[0] && p[1] <= bb[2] && p[0] >= bb[1] && p[0] <= bb[3];
+  // draw order: largest network first, so the small ones stay visible; the stale list (ring) and the selection on top
+  const drawOrder = () => L.nets.map((n, i) => i).sort((a, b) => (sel.has(L.nets[a]) - sel.has(L.nets[b])) || (stale.has(L.nets[a]) - stale.has(L.nets[b])) || byNet[b].length - byNet[a].length);
+  const dots = (svg, P, r, filter) => {
+    for (const i of drawOrder()) {
+      const n = L.nets[i], ring = stale.has(n), g = s("g", { "data-net": n, class: "dots" + (ring ? " ring" : ""), style: `--c:${netColor(n)}` });
+      for (const p of byNet[i]) { if (filter && !filter(p)) continue; const [x, y] = P(p[1], p[0]); g.append(s("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: ring ? r + 0.6 : r })); }
+      svg.append(g);
+    }
+  };
+  const take = () => {
+    if (!sel.size) return `${nw(L.n_stores, "magazine")} în ${nw(L.n_loc, "localități")}; ${fmt.sh(L.n_bif / L.n_stores)} sunt în București și Ilfov.`;
+    const ns = L.nets.filter((n) => sel.has(n)), m = ns.reduce((a, n) => a | (1 << L.nets.indexOf(n)), 0);
+    const st = ns.reduce((a, n) => a + L.reach[n][0], 0), loc = L.umask.filter((x) => x & m).length;
+    return `${ns.join(", ")}: ${nw(st, "magazine")} în ${nw(loc, "localități")}${ns.some((n) => stale.has(n)) ? " (Cora: listă veche a sursei)" : ""}.`;
+  };
+  const chips = chipRow();
+  let mc = null;
+  mc = chartCard(e, { title: "Toate magazinele, după rețea", take: take(), controls: [chips],
+    foot: `Un punct = un magazin, la coordonatele din sursă · magazinele unei localități, pe listă: <a href="localitate.html">Localitatea mea</a>.`,
+    draw: (host, w) => {
+      mc && mc.setTake(take());
+      const wide = w >= 900, iw = wide ? Math.min(420, Math.round(w * 0.4)) : w, mw = wide ? w - iw - 24 : w, phone = w < 640;
+      const wrap = h("div", { class: "dotmap" }); host.append(wrap);
+      // national map
+      const N = proj([20.2, 43.55, 29.8, 48.3], mw), svg = s("svg", { width: mw, height: N.H, viewBox: `0 0 ${mw} ${N.H}`, role: "img", "aria-label": "Harta magazinelor din România, colorate după rețea" });
+      for (const f of gj.features) svg.append(s("path", { d: pathOf(f.geometry, N.P), class: "land", tip: [f.properties.name] }));
+      dots(svg, N.P, phone ? 1.25 : mw > 600 ? 1.7 : 1.45);
+      const [ax, ay] = N.P(bb[0], bb[3]), [bx, by] = N.P(bb[2], bb[1]);
+      svg.append(s("rect", { x: ax - 2, y: ay - 2, width: bx - ax + 4, height: by - ay + 4, class: "inbox" }));
+      wrap.append(h("div", { class: "nat" }, svg));
+      // inset: București (sectors) and Ilfov (UATs)
+      const I = proj(bb, iw - 2), isv = s("svg", { width: iw - 2, height: I.H, viewBox: `0 0 ${iw - 2} ${I.H}`, role: "img", "aria-label": "București și împrejurimile, mărit", style: "overflow:hidden" });
+      for (const f of [...bj.features].sort((a, b) => (a.properties.kind === "sector") - (b.properties.kind === "sector")))
+        isv.append(s("path", { d: pathOf(f.geometry, I.P), class: "land" + (f.properties.kind === "sector" ? " sector" : ""), tip: [f.properties.name] }));
+      dots(isv, I.P, phone ? 2 : 2.3, inBox);
+      const kb = 5 * I.kmPx, sx = 10, sy = I.H - 12;
+      isv.append(s("path", { d: `M${sx},${sy - 4}V${sy}H${sx + kb}V${sy - 4}`, class: "scale" }), T(sx + kb + 6, sy + 1, "5 km", "tk"));
+      wrap.append(h("div", { class: "inset", style: `width:${iw}px` }, [h("p", { class: "cap", text: "București și împrejurimile" }), isv]));
+    } });
+  const legend = h("div", { class: "legend-row" }, [h("span", {}, [s("svg", { width: 14, height: 14, "aria-hidden": "true" }, s("circle", { cx: 7, cy: 7, r: 4, class: "ringdot" })), " Cora: listă veche"]),
+    h("span", {}, [s("svg", { width: 18, height: 12, "aria-hidden": "true" }, s("rect", { x: 1, y: 1, width: 16, height: 10, class: "inbox" })), " zona mărită"])]);
+  mc.plot.after(legend);
+  chips.addEventListener("click", () => mc.redraw());   // the chip handler of app.js runs first; redraw puts the selection on top
+  addEventListener("hashchange", () => mc.redraw());
+
+  // ---------------- 2. town size
+  e = sec("Orașe mari sau localități mici");
+  const BK = L.buckets, buc = (n) => Z[n].b[4] / Z[n].n, cap = [...live].sort((a, b) => buc(b) - buc(a))[0];
+  chartCard(e, { title: "Magazinele fiecărei rețele, după mărimea localității",
+    take: `${rk[0]} și ${rk[1]} au ${fmt.sh(u20(rk[0]))} și ${fmt.sh(u20(rk[1]))} din magazine în localități sub 20.000 de locuitori; ${cap} are ${fmt.sh(buc(cap))} în București.`,
+    foot: `Pondere din magazinele rețelei · grupele după populația localității (UAT), recensământul 2021 · peste 300.000 de locuitori este doar București · Cora (listă veche) nu intră în comparație.`,
+    draw: (host, w) => stackRows(host, w, { label: "Magazinele rețelelor după mărimea localității", legend: BK.map((b, k) => ({ fill: `var(--${RAMP[k]})`, label: BL[b] })),
+      rows: rk.map((n) => ({ name: n, right: "n = " + fmt.n(Z[n].n), segs: BK.map((b, k) => ({ v: Z[n].b[k] / Z[n].n, fill: `var(--${RAMP[k]})`, tx: `var(--${RAMP[k]}t)`, tip: [n, `${BL[b]}: ${fmt.n(Z[n].b[k])} magazine (${fmt.sh(Z[n].b[k] / Z[n].n, 1)})`] })) })) }),
+    tableNode: table(L.nets.map((n) => ({ ...Z[n], net: n, _low: stale.has(n) })), [["Rețea", (r) => r.net], ["Magazine", (r) => fmt.n(r.n), "n"], ["Sub 20.000", (r) => fmt.sh(r.u20 / r.n, 1), "n"],
+      ["În comune", (r) => fmt.n(r.rural), "n"], ["Localitatea mediană", (r) => fmt.n(r.q[1]), "n"], ["Cea mai mică localitate", (r) => `${r.min[0]}<small>${r.min[1]} · ${fmt.n(r.min[2])} loc.</small>`]]) });
+  const vil = live.filter((n) => Z[n].rural >= 5).sort((a, b) => Z[b].vil / Z[b].rural - Z[a].vil / Z[a].rural), v0 = vil[0];
+  chartCard(e, { title: "Magazinele din comune: la sat sau lângă oraș",
+    take: `${v0}: ${fmt.n(Z[v0].vil)} din ${nw(Z[v0].rural, "magazine")} din comune (${fmt.sh(Z[v0].vil / Z[v0].rural)}) sunt la peste ${L.near_km} km de orice oraș de 20.000 de locuitori. La celelalte rețele, majoritatea sunt lângă orașele mari.`,
+    foot: `La sat: la peste ${L.near_km} km de orice oraș de 20.000 de locuitori · lângă oraș mare: la cel mult ${L.near_km} km de un oraș de 100.000 · km: distanța mediană până la un oraș de 20.000, în linie dreaptă, până la centrul localității · cel puțin: căutarea magazinelor a pornit din localitățile de peste 2.500 de locuitori, deci magazinele din satele mici pot lipsi · rețelele cu cel puțin 5 magazine în comune.`,
+    draw: (host) => host.append(table(vil.map((n) => ({ ...Z[n], net: n })), [["Rețea", (r) => r.net], ["În comune", (r) => fmt.n(r.rural), "n"],
+      ["La sat", (r) => `${fmt.n(r.vil)}<small>${fmt.sh(r.vil / r.rural)}</small>`, "n"],
+      ["Lângă oraș mare", (r) => `${fmt.n(r.sub)}<small>${fmt.sh(r.sub / r.rural)}</small>`, "n"], ["Km, mediana", (r) => fmt.d(r.km20, 1), "n"]])) });
+
+  // ---------------- 3. alone or together
+  e = sec("Singure sau împreună");
+  const LD = L.ladder, al = live.map((n) => ({ name: n, v: LD.alone[n] })).sort((a, b) => b.v - a.v), one = Object.fromEntries(LD.k)[1];
+  chartCard(e, { title: "Localitățile în care rețeaua este singura dintre cele 9",
+    take: `${al[0].name} este singura rețea în ${nw(al[0].v, "localități")}, din cele ${nw(one, "localități")} cu o singură rețea.`,
+    foot: `Localitate = UAT · ${nw(L.n_loc, "localități")} au cel puțin un magazin.`,
+    draw: (host, w) => barRows(host, w, { label: "Localități cu o singură rețea", max: al[0].v, fmtV: (v) => fmt.n(v), tickFmt: (v) => fmt.n(v),
+      rows: al.map((r) => ({ ...r, tip: [r.name, `singura rețea în ${fmt.n(r.v)} localități`, `din ${fmt.n(L.reach[r.name][1])} localități cu ${r.name}`] })) }) });
+  const ln = LD.nets, ix = Object.fromEntries(ln.map((n, i) => [n, i]));
+  let best = null;
+  ln.forEach((a, i) => { if (stale.has(a) || LD.n[i] < 100) return; ln.forEach((b, j) => { if (i !== j && !stale.has(b) && (!best || LD.m[i][j] > best.v)) best = { a, b, v: LD.m[i][j], n: LD.n[i] }; }); });
+  const rv = LD.m[ix[best.b]][ix[best.a]];
+  const ab = { Auchan: "Auc", Carrefour: "Car", Cora: "Cor", Kaufland: "Kau", Lidl: "Lid", Mega: "Meg", Penny: "Pen", Profi: "Pro", Supeco: "Sup" };
+  chartCard(e, { title: "Dacă localitatea are rețeaua din rând, ce parte are și rețeaua din coloană",
+    take: `Unde este ${best.a}, este și ${best.b} în ${fmt.sh(best.v)} din localități; unde este ${best.b}, este și ${best.a} doar în ${fmt.sh(rv)}.`,
+    foot: `Procent din localitățile rețelei din rând (n în tabel) · un instantaneu: sursa nu are date de deschidere, deci nu arată cine a venit primul · Cora: listă veche, hașurat.`,
+    draw: (host, w) => heat(host, w, { rows: ln, cols: ln.map((n) => (w < 640 ? ab[n] || n.slice(0, 3) : n)), lw: w < 640 ? 74 : 100, label: "Prezența rețelelor în aceleași localități",
+      cell: (i, j) => i === j ? null : { text: fmt.d(100 * LD.m[i][j], 0), fill: `color-mix(in srgb, var(--o4) ${Math.round(LD.m[i][j] * 60)}%, var(--div-mid))`, hatch: stale.has(ln[i]) || stale.has(ln[j]),
+        tip: [`${ln[i]} → ${ln[j]}`, `${fmt.sh(LD.m[i][j])} din cele ${fmt.n(LD.n[i])} localități cu ${ln[i]} au și ${ln[j]}`] } }),
+    tableNode: table(ln.map((n, i) => ({ n, i })), [["Rețea", (r) => r.n], ["Localități", (r) => fmt.n(LD.n[r.i]), "n"], ...ln.map((c, j) => [c, (r) => (r.i === j ? "–" : fmt.d(100 * LD.m[r.i][j], 0)), "n"])]) });
+
+  // ---------------- 4. reach
+  e = sec("Câți oameni au magazinul aproape");
+  const R = L.reach, rr = live.map((n) => ({ name: n, v: R[n][4] })).sort((a, b) => b.v - a.v);
+  const eff = live.filter((n) => R[n][0] >= 20).sort((a, b) => R[b][4] / R[b][0] - R[a][4] / R[a][0])[0], none = 1 - L.pop_any / L.pop;
+  chartCard(e, { title: "Partea din populație care are rețeaua în propria localitate",
+    take: `${rr[0].name} ajunge în localitățile a ${fmt.sh(rr[0].v)} din populație; ${eff}, cu ${nw(R[eff][0], "magazine")}, în ale a ${fmt.sh(R[eff][4])}.`,
+    foot: `${fmt.sh(none, 1)} din populație trăiește într-o localitate fără niciuna dintre cele ${L.nets.length} rețele · populația: recensământul 2021, ${fmt.n(L.pop)} de locuitori · București este o singură localitate.`,
+    draw: (host, w) => barRows(host, w, { label: "Populația din localitățile cu rețeaua", max: Math.ceil(rr[0].v * 10) / 10, fmtV: (v) => fmt.sh(v, 1), tickFmt: (v) => fmt.sh(v),
+      rows: rr.map((r) => ({ ...r, tip: [r.name, `${fmt.sh(r.v, 1)} din populație`, `${fmt.n(R[r.name][1])} localități · ${fmt.n(R[r.name][0])} magazine`] })) }),
+    tableNode: table([...L.nets.map((n) => ({ n, r: R[n], _low: stale.has(n) })), { n: `Oricare dintre cele ${L.nets.length}`, r: [L.n_stores, L.n_loc, L.n_counties, L.pop_any, L.pop_any / L.pop] }, { n: "Niciuna", r: [null, null, null, L.pop - L.pop_any, none] }],
+      [["Rețea", (x) => x.n], ["Magazine", (x) => fmt.n(x.r[0]), "n"], ["Localități", (x) => fmt.n(x.r[1]), "n"], [`Județe (din ${L.n_counties})`, (x) => fmt.n(x.r[2]), "n"], ["Populație", (x) => fmt.n(x.r[3]), "n"], ["Pondere", (x) => fmt.sh(x.r[4], 1), "n"]]) });
+
+  // ---------------- 5. big cities
+  e = sec("În orașele mari");
+  const C = [...L.cities].sort((a, b) => b[3] - a[3]), top = (c) => Object.entries(c[4]).filter(([n]) => !stale.has(n)).sort((a, b) => b[1] - a[1])[0];
+  chartCard(e, { title: "Magazine la 10.000 de locuitori",
+    take: `${C[0][0]} are ${fmt.d(C[0][3], 1)} magazine la 10.000 de locuitori, ${C.at(-1)[0]} ${fmt.d(C.at(-1)[3], 1)}.`,
+    foot: `Toate cele ${L.nets.length} rețele · București și orașele de peste 100.000 de locuitori (recensământul 2021).`,
+    draw: (host, w) => dotPlot(host, w, { label: "Magazine la 10.000 de locuitori", domain: [0, Math.ceil(C[0][3])], fmtV: (v) => fmt.d(v, 1), labelW: w < 640 ? 96 : 120, rowH: 26,
+      rows: C.map((c) => ({ name: c[0], v: c[3], color: "var(--ink)", tip: [c[0], `${fmt.d(c[3], 2)} magazine la 10.000 de locuitori`, `${fmt.n(c[2])} magazine · ${fmt.n(c[1])} locuitori`, `cele mai multe: ${top(c)[0]} ${top(c)[1]}`] })) }),
+    tableNode: table(C, [["Oraș", (c) => c[0]], ["Locuitori", (c) => fmt.n(c[1]), "n"], ["Magazine", (c) => fmt.n(c[2]), "n"], ["La 10.000", (c) => fmt.d(c[3], 2), "n"], ["Cele mai multe", (c) => `${top(c)[0]} ${top(c)[1]}`]]) });
+  const SP = L.spacing, sp = live.filter((n) => SP[n] && SP[n][0] >= 10).sort((a, b) => SP[a][1] - SP[b][1]);
+  const disc = ["Lidl", "Penny", "Kaufland"].filter((n) => SP[n]), dv = disc.map((n) => SP[n][1]);
+  chartCard(e, { title: "București: cât de aproape este alt magazin",
+    take: `Următorul ${sp[0]} este la ${km(SP[sp[0]][1])} (mediană); la ${disc.slice(0, -1).join(", ")} și ${disc.at(-1)}, la ${fmt.d(Math.min(...dv) / 1000, 1)}–${fmt.d(Math.max(...dv) / 1000, 1)} km.`,
+    foot: `Punct plin: cel mai apropiat magazin al aceleiași rețele; cerc: cel mai apropiat magazin al altei rețele · mediana magazinelor rețelei din București, în linie dreaptă · rețelele cu cel puțin 10 magazine în București.`,
+    draw: (host, w) => dotPlot(host, w, { label: "Distanța până la cel mai apropiat magazin, în București", domain: [0, Math.ceil(Math.max(...sp.map((n) => SP[n][1])) / 500) * 500], fmtV: km, tickFmt: (v) => (v ? fmt.d(v / 1000, 1) + " km" : "0"),
+      rows: sp.map((n) => ({ name: n, v: SP[n][1], v2: SP[n][4], color: netColor(n), tip: [n, `aceeași rețea: ${km(SP[n][1])} (Q1–Q3 ${km(SP[n][2])}–${km(SP[n][3])})`, `altă rețea: ${km(SP[n][4])}`, `n = ${SP[n][0]} magazine`] })) }),
+    tableNode: table(sp, [["Rețea", (n) => n], ["Magazine", (n) => fmt.n(SP[n][0]), "n"], ["Aceeași rețea", (n) => `${km(SP[n][1])}<small>${km(SP[n][2])}–${km(SP[n][3])}</small>`, "n"], ["Altă rețea", (n) => km(SP[n][4]), "n"]]) });
+
+  // ---------------- 6. wages (county level)
+  e = sec("Salarii și magazine");
+  const Wg = L.wage, wr = Wg.rows.map(([c, pop, st, wage, urb]) => ({ c, pop, st, x: wage, y: 1e5 * st / pop }));
+  const rho = (v) => (v < 0 ? "−" : "+") + fmt.d(Math.abs(v), 2);
+  chartCard(e, { title: "Salariul mediu și magazinele, pe județ",
+    take: `Județele cu salarii mai mari au mai multe magazine la 100.000 de locuitori (ρ = ${rho(Wg.rho)}; ${rho(Wg.rho_urban)} la aceeași urbanizare).`,
+    foot: `Corelație, nu cauză · media județului ascunde orașele în care sunt magazinele · ρ: corelația rangurilor (Spearman), ${wr.length} de județe; fără București și Ilfov ${rho(Wg.rho_40)} · salariul mediu net lunar, 2024: INS, TEMPO-Online, FOM106E, actualizat 2025. Contains public information under the Open Government Licence v1.0 (Romania).`,
+    draw: (host, w) => {
+      const phone = w < 640, H = phone ? 300 : 340, m = { l: 40, r: 12, t: 12, b: 40 };
+      const xs = wr.map((r) => r.x), ys = wr.map((r) => r.y), xd = [Math.floor(Math.min(...xs) / 500) * 500, Math.ceil(Math.max(...xs) / 500) * 500], yd = Math.ceil(Math.max(...ys) / 10) * 10;
+      const xt = niceTicks(xd[0], xd[1], phone ? 4 : 6), yt = niceTicks(0, yd, 5), X = lin(xd[0], xd[1], m.l, w - m.r), Y = lin(0, yd, H - m.b, m.t + 8);
+      const svg = s("svg", { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: "img", "aria-label": "Salariul mediu și magazinele la 100.000 de locuitori, pe județ" });
+      for (const v of yt) svg.append(s("line", { x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v), class: "grid" }), T(m.l - 6, Y(v) + 4, fmt.n(v), "tk", { "text-anchor": "end" }));
+      for (const v of xt) svg.append(T(X(v), H - m.b + 18, fmt.n(v), "tk", { "text-anchor": "middle" }));
+      svg.append(T(w - m.r, H - 4, "salariul mediu net, lei pe lună", "", { "text-anchor": "end" }), T(m.l + 4, m.t, "magazine la 100.000 de locuitori"));
+      const lab = new Set([...wr].sort((a, b) => b.y - a.y).slice(0, 2).concat([...wr].sort((a, b) => a.y - b.y).slice(0, 1)).map((r) => r.c));
+      for (const r of wr) {
+        svg.append(s("circle", { cx: X(r.x), cy: Y(r.y), r: 4.5, class: "sc", tip: [r.c, `${fmt.n(r.x)} lei salariul mediu net`, `${fmt.d(r.y, 1)} magazine la 100.000 de locuitori`, `${fmt.n(r.st)} magazine · ${fmt.n(r.pop)} locuitori`] }));
+        if (lab.has(r.c)) svg.append(T(X(r.x) + (X(r.x) > w - 90 ? -8 : 8), Y(r.y) + 4, r.c, "lbl", { "text-anchor": X(r.x) > w - 90 ? "end" : "start" }));
+      }
+      host.append(svg);
+    },
+    tableNode: table([...wr].sort((a, b) => b.x - a.x), [["Județ", (r) => r.c], ["Salariu net", (r) => fmt.n(r.x), "n"], ["Magazine", (r) => fmt.n(r.st), "n"], ["La 100.000", (r) => fmt.d(r.y, 1), "n"]]) });
+
+  main.append(dataBox({ acop: `${nw(L.n_stores, "magazine")} active, ${nw(L.n_loc, "localități")}, ${L.nets.length} rețele` }));
+} catch (err) { fail(err); }
+</script>
+</body></html>

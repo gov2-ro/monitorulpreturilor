@@ -730,6 +730,214 @@ def build_localities(db, geo, sg, outdir, last):
     return len(rows)
 
 
+# ------------------------------------------------------------------ store locations (locatii.html)
+NEAR_KM = 15   # a rural store is "suburban" within this distance of a city >= 100k, a "village" store beyond it from every town >= 20k
+
+
+def hav_km(a, b, c, d):
+    p1, p2 = math.radians(a), math.radians(c)
+    x = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(d - b) / 2) ** 2
+    return 2 * 6371.0 * math.asin(math.sqrt(x))
+
+
+def spearman(x, y):
+    def ranks(v):
+        o = sorted(range(len(v)), key=lambda i: v[i])
+        r = [0.0] * len(v)
+        i = 0
+        while i < len(v):
+            j = i
+            while j + 1 < len(v) and v[o[j + 1]] == v[o[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[o[k]] = (i + j) / 2
+            i = j + 1
+        return r
+    a, b = ranks(x), ranks(y)
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    num = sum((p - ma) * (q - mb) for p, q in zip(a, b))
+    return num / math.sqrt(sum((p - ma) ** 2 for p in a) * sum((q - mb) ** 2 for q in b))
+
+
+def dp_simplify(pts, tol):
+    """Douglas-Peucker on [lon, lat] points (closed ring kept closed)."""
+    if len(pts) < 4:
+        return pts
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        i, j = stack.pop()
+        (x1, y1), (x2, y2) = pts[i], pts[j]
+        dx, dy = x2 - x1, y2 - y1
+        nrm = math.hypot(dx, dy)
+        best, k = -1.0, None
+        for m in range(i + 1, j):
+            x0, y0 = pts[m]
+            d = abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / nrm if nrm else math.hypot(x0 - x1, y0 - y1)
+            if d > best:
+                best, k = d, m
+        if k is not None and best > tol:
+            keep[k] = True
+            stack += [(i, k), (k, j)]
+    return [p for p, f in zip(pts, keep) if f]
+
+
+def bucharest_geojson(outdir, tol=0.002):
+    """bucuresti.geojson: the six București sectors and the Ilfov UATs from the LAU file, simplified: Douglas-Peucker 0.002° and 3 decimals (about 100–200 m, below one pixel of the inset)."""
+    g = json.load(open(os.path.join(GEO, "ro_admin_lau_simplified_polygon.geojson"), encoding="utf-8"))
+    feats = []
+    for f in g["features"]:
+        p = f["properties"]
+        if p.get("countyMn") not in ("B", "IF"):
+            continue
+        geo = f["geometry"]
+        polys = [geo["coordinates"]] if geo["type"] == "Polygon" else geo["coordinates"]
+        polys = [[[[round(x, 3), round(y, 3)] for x, y in dp_simplify(r, tol)] for r in poly] for poly in polys]
+        feats.append({"type": "Feature", "properties": {"name": p["name"].replace("București ", ""), "siruta": p["natCode"],
+                                                        "kind": "sector" if p["countyMn"] == "B" else "uat"},
+                      "geometry": {"type": "MultiPolygon", "coordinates": polys}})
+    return write(outdir, "bucuresti.geojson", {"type": "FeatureCollection", "features": feats})
+
+
+def build_locations(db, geo, sg, outdir, last):
+    """locatii.json (store map and location patterns of each network) and bucuresti.geojson.
+    Method: docs/analytics-methods.md, section "Store locations page". Findings: docs/analytics-location-findings.md."""
+    import csv
+    t0 = time.time()
+    ll = {sid: (lat, lon) for sid, lat, lon in db.execute("SELECT store_id, lat, lon FROM stores_dim")}
+    S = []   # active consumer stores with coordinates
+    for sid, v in sg.items():
+        net, name, town, county, b, act, fmt, rural, pop, sent, pool, u = v
+        if act and net and not nets.is_b2b(net) and ll.get(sid, (None,))[0] is not None:
+            S.append(dict(id=sid, net=nname(net), county=county, b=b, rural=bool(rural), pop=pop, uat=u, town=town,
+                          lat=ll[sid][0], lon=ll[sid][1]))
+    order = sorted({s["net"] for s in S})
+    try:
+        stale = json.load(open(os.path.join(outdir, "meta.json"), encoding="utf-8")).get("frozen") or []
+    except OSError:
+        stale = []
+    U = {}
+    with open(os.path.join(GEO, "uat-populatie.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            U[int(r["siruta"])] = dict(name=r["nume"], county=r["judet"], tip=r["tip"], pop=int(r["populatie"]))
+    with open(os.path.join(GEO, "uat-coords.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            k = int(r["siruta"])
+            if k in U and r["lat"]:
+                U[k]["lat"], U[k]["lon"] = float(r["lat"]), float(r["lon"])
+    POP = sum(u["pop"] for u in U.values())
+    cpop, curb = Counter(), Counter()
+    for u in U.values():
+        cpop[u["county"]] += u["pop"]
+        curb[u["county"]] += u["pop"] if u["tip"] == "oras" else 0
+    by = defaultdict(list)
+    for s in S:
+        by[s["net"]].append(s)
+
+    # town size and villages
+    big = [u for u in U.values() if u["pop"] >= 100000 and "lat" in u]
+    towns = [u for u in U.values() if u["pop"] >= 20000 and "lat" in u]
+    near = lambda s, L: min(hav_km(s["lat"], s["lon"], u["lat"], u["lon"]) for u in L)
+    size = {}
+    for n in order:
+        L = by[n]
+        ps = sorted(s["pop"] for s in L)
+        c = Counter(s["b"] for s in L)
+        mn = min(L, key=lambda s: s["pop"])
+        R = [s for s in L if s["rural"]]
+        d20 = [near(s, towns) for s in R]
+        size[n] = {"n": len(L), "b": [c[b] for b in BKT], "rural": len(R), "u20": sum(p < 20000 for p in ps),
+                   "q": [round(pct(ps, .25)), round(pct(ps, .5)), round(pct(ps, .75))], "min": [mn["town"], mn["county"], mn["pop"]],
+                   "sub": sum(near(s, big) <= NEAR_KM for s in R), "vil": sum(d > NEAR_KM for d in d20),
+                   "km20": round(median(d20), 1) if d20 else None}
+    # presence per UAT: alone, ladder, reach
+    un = defaultdict(set)
+    for s in S:
+        un[s["uat"]].add(s["net"])
+    ln = {n: {u for u in un if n in un[u]} for n in order}
+    lord = sorted(order, key=lambda n: (n in stale, -len(ln[n])))
+    ladder = {"nets": lord, "n": [len(ln[a]) for a in lord],
+              "m": [[round(len(ln[a] & ln[b]) / len(ln[a]), 3) for b in lord] for a in lord],
+              "alone": {n: sum(1 for u in ln[n] if len(un[u]) == 1) for n in order},
+              "k": sorted(Counter(len(v) for v in un.values()).items())}
+    reach = {}
+    for n in order:
+        p = sum(U[u]["pop"] for u in ln[n])
+        reach[n] = [len(by[n]), len(ln[n]), len({s["county"] for s in by[n]}), p, round(p / POP, 5)]
+    pany = sum(U[u]["pop"] for u in un)
+    # big cities and spacing in București
+    cities = []
+    for u in sorted({s["uat"] for s in S if (s["pop"] or 0) >= 100000}, key=lambda u: -U[u]["pop"]):
+        c = Counter(s["net"] for s in S if s["uat"] == u)
+        k = sum(c.values())
+        cities.append([U[u]["name"], U[u]["pop"], k, round(1e4 * k / U[u]["pop"], 2), dict(c)])
+    buc = [s for s in S if s["county"] == "București"]
+    pool = [t for t in S if abs(t["lat"] - 44.43) < 0.5 and abs(t["lon"] - 26.1) < 0.6]
+    spacing = {}
+    for n in order:
+        G = [s for s in buc if s["net"] == n]
+        sd, od = [], []
+        for s in G:
+            cand = [t for t in pool if t["id"] != s["id"] and abs(t["lat"] - s["lat"]) < 0.15 and abs(t["lon"] - s["lon"]) < 0.2]
+            a = [hav_km(s["lat"], s["lon"], t["lat"], t["lon"]) for t in cand if t["net"] == n]
+            o = [hav_km(s["lat"], s["lon"], t["lat"], t["lon"]) for t in cand if t["net"] != n]
+            if a:
+                sd.append(1000 * min(a))
+            if o:
+                od.append(1000 * min(o))
+        if len(sd) >= 3:
+            sd.sort()
+            od.sort()
+            spacing[n] = [len(G), round(median(sd)), round(pct(sd, .25)), round(pct(sd, .75)), round(median(od))]
+    # wages (county level, n = 42)
+    ins = json.load(open(os.path.join(ROOT, "config", "ins_county_2024.json"), encoding="utf-8"))
+    cst = Counter(s["county"] for s in S)
+    cs = sorted(cpop)
+    missing = set(cs) ^ set(ins["wage"])
+    if missing:
+        log.warning("locations: county names differ between uat-populatie.csv and ins_county_2024.json: %s", missing)
+    cs = [c for c in cs if c in ins["wage"]]
+    dens = [1e5 * cst[c] / cpop[c] for c in cs]
+    W = [ins["wage"][c] for c in cs]
+    URB = [curb[c] / cpop[c] for c in cs]
+    rw, ru, rwu = spearman(dens, W), spearman(dens, URB), spearman(W, URB)
+    part = (rw - ru * rwu) / math.sqrt((1 - ru ** 2) * (1 - rwu ** 2))
+    ix = [i for i, c in enumerate(cs) if c not in ("București", "Ilfov")]
+    rw40 = spearman([dens[i] for i in ix], [W[i] for i in ix])
+    wage = {"rows": [[c, cpop[c], cst[c], ins["wage"][c], round(URB[i], 3)] for i, c in enumerate(cs)],
+            "rho": round(rw, 2), "rho_urban": round(part, 2), "rho_40": round(rw40, 2), "src": ins["_source"]["wage"]}
+
+    mask = {n: 1 << i for i, n in enumerate(order)}
+    out = {"asof": day_str(last), "nets": order, "stale": stale, "buckets": BKT, "near_km": NEAR_KM,
+           "n_stores": len(S), "n_loc": len(un), "n_bif": sum(s["county"] in ("București", "Ilfov") for s in S), "pop": POP, "pop_any": pany, "n_counties": len(cpop),
+           "pts": [[round(s["lat"], 4), round(s["lon"], 4), order.index(s["net"])] for s in sorted(S, key=lambda s: s["id"])],
+           "umask": sorted(sum(mask[n] for n in v) for v in un.values()),
+           "size": size, "ladder": ladder, "reach": reach, "cities": cities, "spacing": spacing, "wage": wage}
+    sz = write(outdir, "locatii.json", out)
+    gsz = bucharest_geojson(outdir)
+    # the findings numbers (docs/analytics-location-findings.md), for the check at each run
+    log.debug("locations: stores %d, localities %d, population %d", len(S), len(un), POP)
+    for n in order:
+        z = size[n]
+        log.debug("locations: %-9s n=%4d under 20k %.1f %%  rural %d  village %d  suburban %d  reach %.1f %%  localities %d  alone %d",
+                  n, z["n"], 100 * z["u20"] / z["n"], z["rural"], z["vil"], z["sub"], 100 * reach[n][4], reach[n][1], ladder["alone"][n])
+    log.debug("locations: none of the networks %.1f %% of the population; one-network localities %s",
+              100 - 100 * pany / POP, dict(ladder["k"]).get(1))
+    log.debug("locations: București Mega %s; spacing (n, median same m, q1, q3, median other m) %s",
+              next((c[4].get("Mega") for c in cities if c[0] == "București"), None), spacing)
+    log.debug("locations: rho wage %+.2f, partial (urban fixed) %+.2f, without B and IF %+.2f", rw, part, rw40)
+    try:   # reach must agree with geografie.json c3 (net_share x bucket population) to 0.1 point
+        c3 = json.load(open(os.path.join(outdir, "geografie.json"), encoding="utf-8"))["c3"]
+        for n in order:
+            d = abs(sum(c3[b]["pop"] * c3[b]["net_share"].get(n, 0) for b in BKT) / POP - reach[n][4])
+            if d > 0.001:
+                log.warning("locations: reach of %s differs from geografie.json c3 by %.2f points", n, 100 * d)
+    except (OSError, KeyError) as e:
+        log.debug("locations: no c3 check (%s)", e)
+    log.info("locations: %d stores, locatii.json %.0f KB, bucuresti.geojson %.0f KB, %.1fs", len(S), sz / 1024, gsz / 1024, time.time() - t0)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", default=os.path.join(ROOT, "data", "analytics.db"))
@@ -737,12 +945,13 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "site", "data"))
     ap.add_argument("--limit-products", type=int, help="write product files for N evenly spaced panel products only")
     ap.add_argument("--only-loc", action="store_true", help="write only the locality files (needs retele.json and geografie.json)")
+    ap.add_argument("--only-locations", action="store_true", help="write only locatii.json and bucuresti.geojson (needs meta.json and geografie.json)")
     ap.add_argument("--debug", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     T = time.time()
-    if not a.only_loc:   # the locality files read only basket products and stores; --only-loc opens the DBs read-only
+    if not (a.only_loc or a.only_locations):   # the locality and location files read only stores; these switches open the DBs read-only
         scope.ensure_food_only(a.db)
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     scope.use_fixed_categ(db)
@@ -757,6 +966,9 @@ def main():
     if a.only_loc:
         build_localities(db, geo, sg, a.out, last)
         return
+    if a.only_locations:
+        build_locations(db, geo, sg, a.out, last)
+        return
     P = build_products(db, a.out, sg, wf, a.limit_products, last, frozen_nets(a.out))
     nshards = write_search(a.out, P)
     write(a.out, "produse.json", {"weeks": [day_str(d) for d in P["weeks"]], "asof": day_str(last), "shards": nshards,
@@ -767,6 +979,7 @@ def main():
     log.info("availability %.0fs", time.time() - t)
     write(a.out, "geografie.json", build_geo_json(db, geo, sg, a.out, P))
     build_localities(db, geo, sg, a.out, last)
+    build_locations(db, geo, sg, a.out, last)
     total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(a.out) for f in fs)
     log.info("site/data total %.1f MB; done in %.0fs", total / 1e6, time.time() - T)
 

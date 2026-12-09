@@ -74,6 +74,8 @@ try {
     ["calitate.json", "calitate.json", "Calitatea datelor: numărători, regulile aplicate, magazine și prețuri pe zi.", "counters, rule_b, rule_shares, net_day_stats, posts_per_day, active_pairs_per_day, stores_active_per_day, panel_per_week, basket_jumps"],
     ["loc-index.json", "loc-index.json", "Lista localităților cu magazine urmărite. Un rând pe localitate.", "asof, nets, levels, files, baskets, rows (cod UAT, nume, județ, populație, magazine, rețelele ca mască de biți)"],
     ["loc/<județ>.json", "loc/cluj.json", "Localitățile unui județ: magazinele, cea mai ieftină rețea prezentă și coșurile.", "pe cod UAT: name, county, pop, cheap, stores (nume, rețea, format, indice, produse comparate, lat, lon), baskets (id, t, c, r: rețea, cost aici, cost în țară, produse găsite; u)"],
+    ["locatii.json", "locatii.json", "Unde sunt magazinele: un punct pe magazin și tiparele locațiilor fiecărei rețele.", "nets, pts (lat, lon, rețea), umask, size (mărimea localității, comune, sate), ladder, reach, cities, spacing (București), wage (pe județ, INS 2024)"],
+    ["bucuresti.geojson", "bucuresti.geojson", "Conturul sectoarelor din București și al localităților din Ilfov, pentru harta mărită.", "features: geometrie și properties (name, siruta, kind)"],
     ["judete.geojson", "judete.geojson", "Conturul județelor, pentru hartă.", "features: geometrie și properties (name, cod)"],
   ];
   const built = META.built_at ? dmy(META.built_at.slice(0, 10)) : "–";

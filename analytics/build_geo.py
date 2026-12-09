@@ -41,7 +41,7 @@ COPY_SHARE = 0.3   # a Tier-A run is a copy if it touches >= this share of the n
 COPY_MIN = 10      # ... and at least this many stores (API runs touch <= 7 stores, probe 2026-12-06)
 OBS_SINCE = "2026-08-01"  # keep Tier-A API rows from this fetch day on
 BUCKETS = [(5000, "<5k"), (20000, "5–20k"), (100000, "20–100k"), (300000, "100–300k"), (10 ** 9, ">300k")]
-GEO = os.path.join(os.environ.get("CORE_ASSETS", os.path.join(ROOT, "..", "core-assets")), "data", "geo")   # CORE_ASSETS: path of core-assets, for a git worktree
+GEO = os.path.join(os.environ.get("CORE_ASSETS") or os.path.join(ROOT, "..", "core-assets"), "data", "geo")  # every core-assets reader uses this
 LAG_MAX = 3
 
 

@@ -244,3 +244,19 @@ main .stack>*+*{margin-top:var(--gap)}
 .intro .note p{margin-top:8px}
 @media (min-width:900px){.intro{grid-template-columns:minmax(0,1fr) minmax(260px,340px)}.intro .note{margin-top:8px}}
 main>.intro+*{margin-top:24px}
+
+/* store map (locatii.html): county outline, one dot per store, București + Ilfov inset */
+.dotmap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.dotmap .land{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.dotmap .land.sector{stroke:var(--axis)}
+.dotmap g.dots{pointer-events:none}
+.dotmap g.dots circle{fill:var(--c);fill-opacity:.8}
+.dotmap g.ring circle,.ringdot{fill:none;stroke:var(--ink-2);stroke-width:1}
+.dotmap g.dots.dim{opacity:.7}
+.dotmap g.dots.dim circle{fill:var(--muted-series)}
+.dotmap g.ring.dim circle{fill:none;stroke:var(--muted-series)}
+.inbox{fill:none;stroke:var(--ink);stroke-width:1}
+.dotmap .inset .cap{font:600 13px var(--f-data);margin-bottom:6px}
+.dotmap .inset svg{border:1px solid var(--line);background:var(--card)}
+.dotmap .scale{fill:none;stroke:var(--ink-2);stroke-width:1.5}
+svg circle.sc{fill:var(--ink);fill-opacity:.75;stroke:var(--surface);stroke-width:1}
