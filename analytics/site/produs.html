@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Produs · Prețuri în magazine</title>
+<title>Produs · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, hasLogo, logoImg, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP, dataBox } from "./app.js";
+import { h, SITE, hasLogo, logoImg, fmt, dmy, date, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, smallMultiples, select, netColor, NETS, COPIED, lowUntil, esc, packText, fmtUP, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const id = /id=(\d+)/.exec(location.hash)?.[1];
@@ -14,7 +14,7 @@ addEventListener("hashchange", () => location.reload());
 try {
   if (!id) throw new Error("lipsește codul produsului; alege un produs din pagina Produse");
   const [P, M] = await Promise.all([get("p/" + id), get("produse")]);
-  document.title = P.name + " · Prețuri în magazine";
+  document.title = P.name + " · " + SITE;
   const W = M.weeks, X = W.map((d) => date(d).getTime()), nets = Object.keys(P.s).sort((a, b) => NETS.indexOf(a) - NETS.indexOf(b));
   // latest regular price per network: last value in the last 4 weeks
   const L = W.length - 1, lastOf = (arr) => { for (let i = L; i >= L - 3; i--) if (arr[i] != null) return [arr[i], i]; return null; };

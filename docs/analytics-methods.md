@@ -129,6 +129,22 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Order: level 2 builders, `build_l3.py --scan --posts --attr --categ`, `build_json.py` (reads `categ_fixed` when it exists), `build_geo.py --derive`, `build_json_l2.py`, `build_json_l3.py`.
 - Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).
 
+## Overview page (`index.html`, tab "Sinteză", 2026-12-10)
+Brief: `docs/briefs/2026-12-10-nav-tabs-overview.md`. The page reads the JSON at render time; no number is typed into the HTML.
+- Intro: `meta.json` (`n_networks`, `n_stores`, `n_products`, `last_day`).
+- Cards. Each card uses the helper of its detail page in `app.js`, so the two pages cannot disagree. A card whose file is missing does not render.
+  - Prices over time: `cost.json` series "all", `idxInfo` (change since the base week; the gap weeks are hatched in the sparkline) → `cost.html`. Not shown when the last week is low.
+  - Food groups: `cost.json` groups, `idxInfo` per group; the largest rise and the lowest change (ties at one decimal are named together). Groups with a low last week or fewer than `low_n.sub` items are out → `cost.html`.
+  - Networks: `retele.json`, `levelRows` + `levelEnds` (median of ratios; a frozen network is never cheapest or dearest) → `retele.html`.
+  - Real promotions: `promotii.json`, `promoTotal`; the network with the largest count → `promotii.html`.
+  - Price changes: `variabilitate.json`, `changeEvery` (whole months) → `variabilitate.html`.
+  - Stores of one network: `magazine.json`, `storeSpread` (largest share of products more than 10 % apart between stores) → `magazine.html`.
+  - Town size: `geografie.json`, `townTop` (networks without copied prices, buckets with at least 30 stores) → `geografie.html`, `localitate.html`.
+  - Availability: `disponibilitate.json`, `availShares` (share in one network only) → `disponibilitate.html`.
+  - Own label: `marci.json`, `ownLabel` (largest own-label share) → `marci.html`.
+- Left out: the basket card (the cheapest network for "Coșul de Cămară" in `cost.json` is Cora, the frozen network) and the largest product gap (`produse.json`: the top item has its highest price at Cora).
+- Below the cards: the price index, the network levels and the food groups, unchanged.
+
 ## Open data list (2026-12-10)
 - `metodologie.html`, section "Date deschise": one JS array `FILES` lists every public file of `site/data/` with its content and main fields. A new file is one new line. Licence line (owner 2026-12-10): CC BY 4.0 only for the calculations of this project (indices, medians, rankings); the source prices stay under the terms of the source. Reason: the terms of consiliulconcurentei.ro allow reproduction with the source named (section 7), but section 8 forbids copying and distribution and commercial use, so the project cannot give a CC BY licence on the source prices. Those terms name consiliulconcurentei.ro, not monitorulpreturilor.info. Not a legal opinion; source: monitorulpreturilor.info (ANPC / Consiliul Concurenței). The build date is `META.built_at`.
 

@@ -123,9 +123,12 @@ document.addEventListener("pointerout", (e) => {
 });
 
 // ---------- page shell ----------
-// two-level nav: 4 sections; the second row lists the pages of the current section
+// Site name: one constant. The brand and every page title use it (the static <title> tags only serve clients without JS).
+export const SITE = "Prețuri în supermarketuri";
+// Tab nav: row 1 = brand + section tabs + date; row 2 = the pages of the active section (only when it has more than one page)
 const SECTIONS = [
-  ["Prețuri", [["index.html", "Pe scurt"], ["cost.html", "Evoluție"], ["promotii.html", "Promoții reale"], ["variabilitate.html", "Schimbări și promoții"]]],
+  ["Sinteză", [["index.html", "Sinteză"]]],
+  ["Prețuri", [["cost.html", "Evoluție"], ["promotii.html", "Promoții reale"], ["variabilitate.html", "Schimbări și promoții"]]],
   ["Produse", [["produse.html", "Caută"], ["explorator.html", "Explorator"], ["populare.html", "Populare"], ["marci.html", "Mărci"]]],
   ["Rețele și magazine", [["retele.html", "Rețele"], ["magazine.html", "Magazine"], ["geografie.html", "Geografie"], ["localitate.html", "Localitatea mea"], ["disponibilitate.html", "Disponibilitate"]]],
   ["Metodă", [["metodologie.html", "Metodă și date"]]],
@@ -136,11 +139,18 @@ export async function boot() {
   readHash(); addEventListener("hashchange", () => { readHash(); applySel(); });
   const here = { "produs.html": "produse.html", "brand.html": "explorator.html" }[location.pathname.split("/").pop()] || location.pathname.split("/").pop() || "index.html";
   const top = document.querySelector("header.top"), secE = SECTIONS.find(([, pg]) => pg.some(([f]) => f === here)), sec = secE ? secE[1] : null;
-  top.append(h("div", { class: "wrap" }, [
-    h("div", { class: "l1" }, [h("span", {}, [h("span", { class: "brand", text: "Prețuri în magazine" }), h("a", { class: "beta", href: "metodologie.html", title: "Proiect experimental, în testare. Datele sunt în curs de verificare.", text: "experimental" })]), h("span", { class: "upto", text: META.last_day ? "Date până la " + dmy(META.last_day) : "" })]),
-    h("nav", { "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": "true" } : {}), text: t }))),
-    sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null,
-  ]));
+  const t0 = document.title.split(" · ")[0];
+  document.title = here === "index.html" ? SITE : t0 + " · " + SITE;
+  const tabs = h("nav", { class: "tabs", "aria-label": "Secțiuni" }, SECTIONS.map(([t, pg]) => h("a", { href: pg[0][0], ...(sec === pg ? { "aria-current": sec.length > 1 ? "true" : "page" } : {}), text: t })));
+  const sub = sec && sec.length > 1 ? h("nav", { class: "sub", "aria-label": "Pagini" }, sec.map(([f, t]) => h("a", { href: f, ...(f === here ? { "aria-current": "page" } : {}), text: t }))) : null;
+  top.classList.toggle("has-sub", !!sub);
+  top.append(h("div", { class: "bar1" }, h("div", { class: "wrap l1" }, [
+    h("span", { class: "id" }, [h("a", { class: "brand", href: "index.html", text: SITE }), h("a", { class: "beta", href: "metodologie.html", title: "Proiect experimental, în testare. Datele sunt în curs de verificare.", text: "experimental" })]),
+    tabs,
+    h("span", { class: "upto" }, META.last_day ? [h("span", { class: "upl", text: "Date până la " }), dmy(META.last_day)] : [])])),
+    ...(sub ? [h("div", { class: "bar2" }, h("div", { class: "wrap" }, sub))] : []));
+  // phone: the tab strips scroll sideways; show the active tab
+  for (const n of [tabs, sub]) { const a = n?.querySelector("[aria-current]"), r = a ? a.offsetLeft - n.offsetLeft + a.offsetWidth + 32 : 0; if (a && r > n.clientWidth) n.scrollLeft = r - n.clientWidth; }
   document.querySelector("main").classList.add("wrap");
   document.getElementById("foot").append(h("div", { class: "wrap" }, [h("p", { class: "disclaimer", text: "Proiect experimental (demonstrație), în testare. Datele sunt în curs de verificare și pot conține erori." }), h("p", {}, [
     "Sursa: ", h("a", { href: "https://monitorulpreturilor.info", text: "monitorulpreturilor.info" }),
@@ -413,15 +423,19 @@ export function heat(host, w, o) {
   });
   host.append(svg);
 }
-export function sparkline(vals, wd = 80, ht = 20) {
+// o: {label (aria-label; without it the svg is aria-hidden), end: fmt(v) prints the last value, hatch: hatch the gaps}
+export function sparkline(vals, wd = 80, ht = 20, o = {}) {
   const pts = vals.map((y, i) => [i, y]).filter((p) => p[1] != null);
   if (pts.length < 2) return "";
   const lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
-  const X = lin(0, vals.length - 1, 2, wd - 4), Y = lin(lo, hi === lo ? lo + 1 : hi, ht - 3, 3);
-  const l = pts[pts.length - 1], xy = (p) => X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1);
-  let d = "", dd = "";   // solid path breaks at a missing value; a dashed segment bridges the gap
-  pts.forEach((p, i) => { const q = pts[i - 1]; if (q && p[0] > q[0] + 1) { d += "M" + xy(p); dd += "M" + xy(q) + "L" + xy(p); } else d += (i ? "L" : "M") + xy(p); });
-  return `<svg width="${wd}" height="${ht}" viewBox="0 0 ${wd} ${ht}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>${dd ? `<path d="${dd}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 2" opacity="0.6"/>` : ""}<circle cx="${X(l[0]).toFixed(1)}" cy="${Y(l[1]).toFixed(1)}" r="2.5" fill="var(--ink)"/></svg>`;
+  const l = pts[pts.length - 1], ev = o.end ? o.end(l[1]) : "", rw = ev ? ev.length * 7.5 + 8 : 0;
+  const X = lin(0, vals.length - 1, 2, wd - 4 - rw), Y = lin(lo, hi === lo ? lo + 1 : hi, ht - 3, 3);
+  const xy = (p) => X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1);
+  let d = "", dd = "", hr = "";   // solid path breaks at a missing value; a dashed segment bridges the gap
+  pts.forEach((p, i) => { const q = pts[i - 1]; if (q && p[0] > q[0] + 1) { d += "M" + xy(p); dd += "M" + xy(q) + "L" + xy(p);
+    if (o.hatch) hr += `<rect x="${X(q[0]).toFixed(1)}" y="0" width="${(X(p[0]) - X(q[0])).toFixed(1)}" height="${ht}" fill="url(#hatch)" opacity="0.55"/>`; } else d += (i ? "L" : "M") + xy(p); });
+  const a = o.label ? `role="img" aria-label="${esc(o.label)}"` : `aria-hidden="true"`;
+  return `<svg width="${wd}" height="${ht}" viewBox="0 0 ${wd} ${ht}" ${a}>${hr}<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>${dd ? `<path d="${dd}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 2" opacity="0.6"/>` : ""}<circle cx="${X(l[0]).toFixed(1)}" cy="${Y(l[1]).toFixed(1)}" r="2.5" fill="var(--ink)"/>${ev ? `<text x="${(X(l[0]) + 7).toFixed(1)}" y="${(Y(l[1]) + 4.5).toFixed(1)}" class="val" style="font-size:13px">${esc(ev)}</text>` : ""}</svg>`;
 }
 export const select = (id, opts, label) => {
   const el = h("select", { id }, opts.map(([v, t]) => h("option", { value: v, text: t })));
@@ -456,8 +470,23 @@ export function levelRows(ret) {
   }).sort((a, b) => a.v - b.v);
 }
 export const levelDomain = (rows) => [Math.min(88, Math.floor(Math.min(...rows.map((r) => Math.min(r.v, r.v2))) - 1)), Math.max(108, Math.ceil(Math.max(...rows.map((r) => Math.max(r.v, r.v2))) + 1))];
+// cheapest and dearest network: a frozen network (META.frozen) is never cheapest or dearest
+export const levelEnds = (rows) => { const live = rows.filter((r) => !r.frozen); return { lo: live[0], hi: live.at(-1) }; };
 // average months between price changes, all networks (changes per product-store per 30 days)
 export const changeMonths = (v) => { const t = v.per_network.reduce((a, x) => [a[0] + x.n_changes, a[1] + x.pair_days], [0, 0]); return t[1] / t[0] / 30; };
+export const changeEvery = (v) => Math.max(1, Math.round(changeMonths(v)));   // headline of variabilitate.html, in whole months
+// headline helpers of the detail pages; the overview (index.html) uses the same ones, so the pages cannot disagree
+export const promoTotal = (P) => Object.values(P.networks).reduce((a, x) => a + x[0], 0);   // promotii.json: real promotions, all networks
+export const storeSpread = (m) => [...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10);   // magazine.json: largest share of products > 10 % apart first
+export const ownLabel = (M) => Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v);   // marci.json: own-label share per network
+export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
+export const TOWN = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
+// geografie.json: strongest town-size effect among networks without copied prices (bucket with >= 30 stores)
+export function townTop(G) {
+  let t = null;
+  for (const n of NETS.filter((q) => G.networks.includes(q) && !COPIED.includes(q))) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!t || Math.abs(c.med - 100) > Math.abs(t.v - 100))) t = { n, b, v: c.med, k: c.n }; }
+  return t;
+}
 
 // ---------- level 3: pack size and unit price ----------
 // pack text from [qty in kg|l|buc, base, n_pack]: 0.25 kg -> "250 g"; 1.98 l x6 -> "6 × 0,33 l"
@@ -472,7 +501,7 @@ export const fmtUP = (price, qty, base, d = 2) => (price == null || !qty ? "–"
 // ---------- level 3: "Datele acestei pagini" box (one component, text per page) ----------
 const TA = "Prețurile din Penny, Lidl, Kaufland și Supeco sunt parțial copiate între magazine.";
 const BOX = {
-  "index.html": ["Indicele prețurilor obișnuite și nivelul fiecărei rețele.", "Același produs în aceeași rețea, săptămână cu săptămână; fără promoții. Nivelul rețelei: 100 = mediana rețelelor, pe produse comune.", [TA]],
+  "index.html": ["Concluziile celorlalte pagini, indicele prețurilor obișnuite și nivelul fiecărei rețele.", "Fiecare card folosește calculul paginii la care duce. Indicele: același produs în aceeași rețea, săptămână cu săptămână; fără promoții. Nivelul rețelei: 100 = mediana rețelelor, pe produse comune.", [TA]],
   "cost.html": ["Evoluția prețurilor obișnuite, coșurile și inflația oficială.", "Indice înlănțuit al mediei geometrice a modificărilor de preț, pe produse prezente în ambele săptămâni, fără promoții; baza 100 în prima săptămână comparabilă. Coșurile iau cel mai mic preț de rețea.", [TA, "Inflația oficială se compară doar ca ritm lunar."]],
   "retele.html": ["Nivelul de preț al fiecărei rețele față de mediană.", "Raportul dintre prețul unei rețele și mediana rețelelor, pe produse comune, în ultimele săptămâni. 100 = mediana; prețuri obișnuite, fără promoții.", [TA, "Compară doar produsele din cel puțin două rețele."]],
   "magazine.html": ["Diferențele de preț dintre magazinele aceleiași rețele.", "Prețul magazinului față de mediana rețelei, pe aceleași produse, în ultimele 30 de zile; 100 = mediana rețelei. Fiecare magazin are cel puțin 30 de produse.", [TA, "Mega nu marchează promoțiile."]],

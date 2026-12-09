@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rețele · Prețuri în magazine</title>
+<title>Rețele · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, mix, heat, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, get, boot, fail, opener, section, chartCard, table, dotPlot, select, chipRow, applySel, lin, netColor, NETS, period, rng, levelRows, levelDomain, levelEnds, mix, heat, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 const sgn = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt.d(Math.abs(v), d);
 try {
-  const r = await get("retele"), nm = Object.fromEntries(r.networks.map((n) => [n.id, n.name])), rows = levelRows(r), live = rows.filter((x) => !x.frozen), lo = live[0], hi = live.at(-1);
+  const r = await get("retele"), nm = Object.fromEntries(r.networks.map((n) => [n.id, n.name])), rows = levelRows(r), { lo, hi } = levelEnds(rows);
   const pc = (v) => fmt.d(Math.abs(100 - v), 0) + " %";
   main.append(opener(`${lo.name}: <mark>${pc(lo.v)}</mark> sub mediană. ${hi.name}: ${pc(hi.v)} peste.`, `${rows.length} rețele · ${period(r.latest_weeks[0], r.latest_weeks.at(-1))}`));
   main.append(chipRow());

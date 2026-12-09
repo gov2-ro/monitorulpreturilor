@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Magazine · Prețuri în magazine</title>
+<title>Magazine · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, lin, niceTicks, netColor, NETS, COPIED, rng, dataBox } from "./app.js";
+import { h, s, fmt, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, lin, niceTicks, netColor, NETS, COPIED, rng, dataBox, storeSpread } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 try {
   const m = await get("magazine"), cl = Object.fromEntries(m.classification.map((c) => [c.name, c]));
-  const byVar = [...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10), calm = [...m.classification].filter((c) => !c.tier_a_caveat).sort((a, b) => a.share_gt_10 - b.share_gt_10)[0];
+  const byVar = storeSpread(m), calm = [...m.classification].filter((c) => !c.tier_a_caveat).sort((a, b) => a.share_gt_10 - b.share_gt_10)[0];
   main.append(opener(`Cele mai mari diferențe între magazine: ${byVar[0].name}, ${byVar[1].name}. Cele mai mici: ${calm.name}.`, `${fmt.n(m.n_stores)} de magazine`));
   main.append(callout("Atenție la citire:", m.caveat_tier_a));
   const sec = (t) => { const e = section(t); main.append(e); return e; };

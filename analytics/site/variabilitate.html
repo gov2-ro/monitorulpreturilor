@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Schimbări și promoții · Prețuri în magazine</title>
+<title>Schimbări și promoții · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeMonths, esc, dataBox } from "./app.js";
+import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeEvery, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
-  const v = await get("variabilitate"), pn = v.per_network, N = Math.max(1, Math.round(changeMonths(v)));
+  const v = await get("variabilitate"), pn = v.per_network, N = changeEvery(v);
   main.append(opener(`Un preț se schimbă în medie o dată la <mark>${N}</mark> ${N === 1 ? "lună" : "luni"}.`));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };

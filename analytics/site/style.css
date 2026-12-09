@@ -39,20 +39,37 @@ h1,h2,h3,h4,p{margin:0}
 .wrap{max-width:1088px;margin:0 auto;padding:0 var(--gutter)}
 
 /* header, nav, footer */
-header.top{background:var(--surface);border-bottom:1px solid var(--line)}
-.top .l1{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-top:12px;flex-wrap:wrap}
-.top .brand{font-weight:600}
-.top .upto{font:500 13px var(--f-data);color:var(--ink-2)}
-.top nav{display:flex;gap:24px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;margin-top:4px;
-  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-@media (min-width:900px){.top nav{-webkit-mask-image:none;mask-image:none}}
+/* Tabs: row 1 (surface) holds the brand, the section tabs and the date. The active tab takes the page colour and
+   opens into row 2 (page colour), which holds the pages of the section. Without row 2 the tab opens into the page. */
+header.top{background:var(--surface)}
+.top .bar1{border-bottom:1px solid var(--line)}
+.top .l1{display:flex;align-items:flex-end;gap:8px 28px;min-height:52px}
+.top .id{display:flex;align-items:center;gap:8px;align-self:center;white-space:nowrap}
+.top .brand{font-weight:600;text-decoration:none;color:var(--ink)}
+.top .upto{margin-left:auto;align-self:center;font:500 13px var(--f-data);color:var(--ink-2);white-space:nowrap}
+.top nav{display:flex;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 .top nav::-webkit-scrollbar{display:none}
-.top nav a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;text-decoration:none;color:var(--ink-2);border-bottom:3px solid transparent;padding-top:3px}
+.top nav a{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink-2)}
 .top nav a:hover{color:var(--ink)}
-.top nav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.top nav a:focus-visible{outline-offset:-3px}
+.top nav.tabs{gap:2px;margin-bottom:-1px;align-self:flex-end}
+.top nav.tabs a{min-height:40px;padding:0 14px;font-size:15px;border:1px solid transparent;border-bottom:0;border-radius:3px 3px 0 0}
+.top nav.tabs a[aria-current]{color:var(--ink);font-weight:600;background:var(--page);border-color:var(--line);box-shadow:inset 0 2px 0 var(--ink)}
+.top .bar2{background:var(--page);border-bottom:1px solid var(--line)}
+.top nav.sub{gap:24px}
+.top nav.sub a{min-height:40px;font-size:14px;border-bottom:2px solid transparent;padding-top:2px}
+.top nav.sub a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+@media (max-width:899px){
+  .top .l1{flex-wrap:wrap;min-height:0;padding-top:10px}
+  .top nav.tabs{order:3;flex-basis:100%;margin-left:calc(-1 * var(--gutter));margin-right:calc(-1 * var(--gutter));padding:0 var(--gutter)}
+  .top nav.tabs a{padding:0 12px}
+  .top nav.sub{padding-right:24px}
+  .top nav{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+}
+@media (max-width:639px){.top .l1{column-gap:10px}.top .upl{display:none}.top .brand{font-size:15px}.top .beta{font-size:10px;letter-spacing:0;padding:1px 4px}}
 footer{color:var(--ink-2);font-size:13px;line-height:1.45;padding-bottom:48px}
 footer .wrap{border-top:1px solid var(--line);padding-top:16px}
-.top .beta{margin-left:8px;font:600 11px var(--f-data);text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);border:1px solid var(--line);border-radius:3px;padding:1px 5px;text-decoration:none;vertical-align:2px}
+.top .beta{font:600 11px var(--f-data);text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);border:1px solid var(--line);border-radius:3px;padding:1px 5px;text-decoration:none}
 footer .disclaimer{color:var(--ink);margin-bottom:6px}
 
 main.wrap{padding-top:32px;padding-bottom:var(--gap)}
@@ -166,7 +183,6 @@ dl.def{max-width:68ch;margin:0}
 dl.def dt{font-weight:600;margin-top:20px}
 dl.def dd{margin:4px 0 0}
 dl.def dd.ex{color:var(--ink-2);font-size:14px}
-@media (max-width:639px){.top nav a{font-size:15px}}
 [hidden]{display:none!important}
 
 /* level 2: search, map */
@@ -193,11 +209,6 @@ td a{text-decoration-color:var(--axis)}
 .fl label{font-size:14px;display:inline-flex;gap:8px;align-items:center}
 td.n small{white-space:nowrap}
 
-/* two-level nav: section row + page row */
-.top nav[aria-label="Secțiuni"] a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
-.top nav.sub{margin-top:0;gap:20px;border-top:1px solid var(--line)}
-.top nav.sub a{font-size:14px;min-height:40px}
-.top nav.sub a[aria-current]{border-bottom-width:2px}
 /* network logos */
 .nlogo{height:18px;width:18px;object-fit:contain;vertical-align:-4px;margin-right:6px;flex:none}
 .chip .nlogo{margin:0 -2px 0 0;vertical-align:0}
@@ -213,3 +224,17 @@ svg g.low text{fill:var(--ink-2)}
 td.low,td.low small{color:var(--ink-2)}
 td.low{opacity:.75}
 span.low{color:var(--ink-2)}
+main .stack>*+*{margin-top:var(--gap)}
+/* overview cards (index.html): the KPI tile with a sentence, a sparkline and "Vezi …" links */
+.ovg{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:899px){.ovg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:639px){.ovg{grid-template-columns:minmax(0,1fr)}}
+.ovc{display:flex;flex-direction:column}
+.ovc .k{font-weight:600;color:var(--ink)}
+.ovc .v{font-size:36px;margin:10px 0 6px}
+.ovc .c{font-size:14px;line-height:1.45;color:var(--ink)}
+.ovc .sp{margin-top:12px}
+.ovc .sp svg{display:block;max-width:100%;overflow:visible}
+.ovc .spr{display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 13px/1.3 var(--f-data);color:var(--ink-2)}
+.ovc .spr+.spr{margin-top:4px}
+.ovc .go{margin-top:auto;padding-top:12px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}

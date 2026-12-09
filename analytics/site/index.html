@@ -1,27 +1,68 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pe scurt · Prețuri în magazine</title>
+<title>Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, dotPlot, NUMW, gapSpans, gapText, sparkline, mon, period, rng, idxInfo, levelRows, levelDomain, changeMonths, dataBox } from "./app.js";
+import { h, s, SITE, META, fmt, dmy, date, get, boot, fail, opener, kpi, section, chartCard, table, lineChart, dotPlot, gapSpans, sparkline, mon, period, rng, esc, idxInfo, levelRows, levelDomain, levelEnds, lin,
+  changeEvery, promoTotal, storeSpread, ownLabel, availShares, townTop, TOWN, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
+const de = (n) => (n % 100 === 0 || n % 100 >= 20 ? " de " : " ");   // Romanian: "20 de magazine", "9 rețele"
+// overview card: title, main number, one sentence, optional plot, "Vezi …" links. Built on the KPI tile.
+const card = (t, v, c, plot, links) => { const k = kpi(t, v, ""); k.classList.add("ovc"); k.querySelector(".c").innerHTML = c;
+  if (plot) k.append(h("div", { class: "sp", html: typeof plot === "string" ? plot : "" }, typeof plot === "string" ? null : plot));
+  k.append(h("p", { class: "go" }, links.map(([href, text]) => h("a", { href, text })))); return k; };
+// one card per detail page; a card whose file is missing or whose numbers are low-n returns null and does not render
+const safe = (f) => { try { return f(); } catch (e) { console.warn(e); return null; } };
+// network levels as one strip of dots: cheapest and dearest marked and labelled; a frozen network is a ring
+function levelStrip(rows, lo, hi) {
+  const vs = rows.map((r) => r.v), d0 = Math.min(99, Math.floor(Math.min(...vs)) - 1), d1 = Math.max(101, Math.ceil(Math.max(...vs)) + 1);
+  const W = 280, H = 50, X = lin(d0, d1, 6, W - 6), y = 18;
+  const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Nivelul rețelelor: de la ${fmt.d(lo.v)} (${lo.name}) la ${fmt.d(hi.v)} (${hi.name}); 100 = mediana rețelelor` });
+  svg.append(s("line", { x1: X(d0), x2: X(d1), y1: y, y2: y, class: "axl" }), s("line", { x1: X(100), x2: X(100), y1: y - 12, y2: y + 6, stroke: "var(--ink-2)" }), s("text", { x: X(100), y: 4, "text-anchor": "middle", class: "tk", style: "font-size:11px", text: "100" }));
+  for (const r of rows) { const end = r === lo || r === hi;
+    svg.append(s("circle", { cx: X(r.v), cy: y, r: end ? 5 : 3.5, fill: r.frozen ? "var(--surface)" : "var(--ink)", stroke: "var(--ink)", "stroke-width": r.frozen ? 1.5 : 0, opacity: end ? 1 : 0.4 })); }
+  svg.append(s("text", { x: X(lo.v), y: y + 24, "text-anchor": "start", class: "lbl", text: `${lo.name} ${fmt.d(lo.v)}` }), s("text", { x: X(hi.v), y: y + 24, "text-anchor": "end", class: "lbl", text: `${fmt.d(hi.v)} ${hi.name}` }));
+  return svg;
+}
 try {
-  const [cost, ret, mag, vr, prd, geo, av] = await Promise.all([get("cost"), get("retele"), get("magazine"), get("variabilitate"), get("produse"), get("geografie"), get("disponibilitate")]);
-  const I = idxInfo(cost), rows = levelRows(ret), live = rows.filter((r) => !r.frozen), lo = live[0], hi = live[live.length - 1];
-  const dir = I.change >= 0 ? "crescut" : "scăzut", nm = NUMW[I.months] || I.months;
-  main.append(opener(`Prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark> în ${nm} luni.`, `${rows.length} rețele · ${fmt.n(I.ns[I.ns.length - 1])} de produse comune · fără ${gapText(cost)}`));
-  const k = h("div", { class: "kpis" }, [
-    kpi("Schimbarea indicelui", fmt.sg(I.change), period(I.first, I.last)),
-    kpi("Cea mai ieftină rețea", fmt.d(lo.v), `${lo.name}, față de mediana 100 · n = ${fmt.n(lo.n)}`),
-    kpi("Cea mai scumpă rețea", fmt.d(hi.v), `${hi.name}, față de mediana 100 · n = ${fmt.n(hi.n)}`),
-    kpi("Distanța dintre ele", fmt.d(hi.v - lo.v) + " puncte", "pe produse comune")]);
-  main.append(k);
-  const GR = [I.q, ...cost.series.filter((q) => q.kind === "group")].map((q) => { const i = idxInfo(cost, q.id); return { q, ch: i.change, n: q.n[i.iL] }; });
+  const names = ["cost", "retele", "promotii", "variabilitate", "magazine", "geografie", "disponibilitate", "marci"];
+  const D = Object.fromEntries((await Promise.allSettled(names.map(get))).map((r, i) => [names[i], r.status === "fulfilled" ? r.value : null]));
+  const cost = D.cost, ret = D.retele;
+  if (!cost || !ret) throw new Error("cost.json sau retele.json lipsește");
+  const I = idxInfo(cost), rows = levelRows(ret), { lo, hi } = levelEnds(rows);
+  // groups: change since the base week, as on cost.html; a group with a low-n last week is out of the card
+  const GR = [I.q, ...cost.series.filter((q) => q.kind === "group")].map((q) => { const i = idxInfo(cost, q.id); return { q, i, ch: i.change, n: q.n[i.iL], low: q.low?.[i.iL] }; });
   GR.sort((a, b) => (a.q.id === "all" ? -1 : b.q.id === "all" ? 1 : b.ch - a.ch));
+
+  // 1. intro
+  main.append(opener(esc(SITE), `Comparăm prețul obișnuit (fără promoții) al aceluiași produs în ${META.n_networks} rețele de supermarketuri. ` +
+    `Datele vin de la <a href="https://monitorulpreturilor.info">monitorulpreturilor.info</a>: ${fmt.n(META.n_stores)}${de(META.n_stores)}magazine și ${fmt.n(META.n_products)}${de(META.n_products)}produse, până la ${dmy(META.last_day)}.`));
+
+  // 2. conclusions
+  const sp = (v, label, fv, w = 300, ht = 44) => sparkline(v, w, ht, { label, end: fv, hatch: true });
+  const cards = [
+    safe(() => I.q.low?.[I.iL] ? null : card("Evoluția prețurilor", fmt.sg(I.change), `Prețurile obișnuite, ${period(I.first, I.last)}.`,
+      sp(I.q.v, `Indicele de preț: ${fmt.d(I.q.v[I.iF])} în ${dmy(I.first)}, ${fmt.d(I.last_v)} în ${dmy(I.last)}`, (v) => fmt.d(v)), [["cost.html", "Vezi evoluția"]])),
+    safe(() => { const g = GR.filter((x) => x.q.kind === "group" && !x.low && x.n >= cost.low_n.sub); if (g.length < 2) return null;
+      const top = g[0], minR = fmt.sg(g.at(-1).ch), bot = g.filter((x) => fmt.sg(x.ch) === minR);
+      const row = (x) => h("div", { class: "spr" }, [h("span", { text: x.q.name }), h("span", { html: sp(x.q.v, `${x.q.name}: 100 în ${dmy(x.i.first)}, ${fmt.d(x.i.last_v)} în ${dmy(x.i.last)}`, (v) => fmt.sg(v - 100), 150, 28) })]);
+      return card("Grupe de alimente", fmt.sg(top.ch), `${top.q.name}: cea mai mare creștere. ${bot.map((x) => x.q.name).join(", ")}: ${minR}.`, h("div", {}, [row(top), row(bot[0])]), [["cost.html", "Vezi grupele"]]); }),
+    safe(() => card("Rețele", fmt.d(lo.v), `${lo.name}, cea mai ieftină rețea; ${hi.name}, cea mai scumpă: ${fmt.d(hi.v)}. 100 = mediana rețelelor.`, levelStrip(rows, lo, hi), [["retele.html", "Vezi rețelele"]])),
+    safe(() => { const P = D.promotii, top = Object.entries(P.networks).sort((a, b) => b[1][0] - a[1][0])[0];
+      return card("Promoții reale", fmt.n(promoTotal(P)), `Produse cu cel puțin 10 % sub prețul obișnuit. Cele mai multe: ${top[0]} (${fmt.n(top[1][0])}).`, null, [["promotii.html", "Vezi promoțiile"]]); }),
+    safe(() => { const N = changeEvery(D.variabilitate); return card("Schimbări de preț", `${N} ${N === 1 ? "lună" : "luni"}`, "Intervalul mediu dintre două schimbări ale prețului, la același produs și magazin.", null, [["variabilitate.html", "Vezi schimbările"]]); }),
+    safe(() => { const t = storeSpread(D.magazine)[0]; return card("Magazinele aceleiași rețele", fmt.sh(t.share_gt_10), `Din produsele ${t.name} diferă cu peste 10 % între magazine.`, null, [["magazine.html", "Vezi magazinele"]]); }),
+    safe(() => { const t = townTop(D.geografie); return t && card("Mărimea localității", fmt.sg(t.v - 100), `${t.n}, în ${TOWN[t.b]}, față de mediana rețelei.`, null, [["geografie.html", "Vezi geografia"], ["localitate.html", "Localitatea mea"]]); }),
+    safe(() => card("Disponibilitate", fmt.sh(availShares(D.disponibilitate).one), "Dintre produse apar într-o singură rețea.", null, [["disponibilitate.html", "Vezi disponibilitatea"]])),
+    safe(() => { const t = ownLabel(D.marci)[0]; return card("Marca proprie", fmt.sh(t.v), `Din produsele ${t.n} sunt marcă proprie.`, null, [["marci.html", "Vezi mărcile"]]); }),
+  ].filter(Boolean);
+  main.append(section("Concluzii", h("div", { class: "ovg" }, cards)));
+
+  // 3. the price index, the network levels and the food groups (method unchanged)
   const offT = (q) => (q.official ? `Eurostat ${mon(date(q.official.from + "-01"))}–${mon(date(q.official.to + "-01"))}: ${fmt.sg(q.official.change)} · noi: ${fmt.sg(q.ours_same)}` : "");
   main.append(section("Pe grupe", h("p", { class: "foot", text: `Schimbarea față de ${dmy(I.first)}; linia întreruptă: lipsesc date.` }),
     h("div", { class: "plot" }, table(GR.map((g) => ({ name: g.q.id === "all" ? "Toate" : g.q.name, q: g.q, ch: g.ch, n: g.n })),
@@ -33,21 +74,10 @@ try {
     draw: (host, w) => lineChart(host, w, { x, series: [pr], h: 260, end: true, hatch: gapSpans(cost), label: "Indicele de preț" }),
     tableNode: table(I.q.v.map((v, i) => ({ d: cost.weeks[i], v, n: I.q.n[i] })).filter((r) => r.v != null), [["Săptămâna", (r) => dmy(r.d)], ["Indice", (r) => fmt.d(r.v, 1), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]], { limit: 15 }) });
   const dom = levelDomain(rows);
-  chartCard(grid, { title: "Nivelul rețelelor", take: `${lo.name} este cu ${fmt.d(100 - lo.v, 0)} % sub mediană; ${hi.name} cu ${fmt.d(hi.v - 100, 0)} % peste.`.replace(/(\d) %/g, "$1 %"),
+  chartCard(grid, { title: "Nivelul rețelelor", take: `${lo.name} este cu ${fmt.d(100 - lo.v, 0)} % sub mediană; ${hi.name} cu ${fmt.d(hi.v - 100, 0)} % peste.`.replace(/(\d) %/g, "$1 %"),
     foot: `n = ${rng(rows.map((r) => r.n))} produse comune pe rețea · ${period(ret.latest_weeks[0], ret.latest_weeks.at(-1))} · punctul plin: mediana raporturilor; cercul: media geometrică.`,
     draw: (host, w) => dotPlot(host, w, { rows, domain: dom, ref: { v: 100, label: "mediana rețelelor" }, showN: true, label: "Nivelul de preț al rețelelor" }),
     tableNode: table(rows, [["Rețea", (r) => r.name], ["Mediană", (r) => fmt.d(r.v), "n"], ["Medie geometrică", (r) => fmt.d(r.v2), "n"], ["Produse comune", (r) => fmt.n(r.n), "n"]]) });
-  const top = [...mag.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10)[0], N = changeMonths(vr);
-  main.append(h("ul", { class: "links" }, [
-    ["cost.html", "Evoluție", `Indicele s-a mișcat cu ${fmt.sg(I.change)} din ${dmy(I.first).slice(0, 5)}; compară ritmul cu inflația oficială și urmărește patru coșuri.`],
-    ["retele.html", "Rețele", `${lo.name} are cele mai mici prețuri, ${hi.name} cele mai mari, cu ${fmt.d(hi.v - lo.v)} puncte între ele.`],
-    ["magazine.html", "Magazine", `La ${top.name}, ${fmt.sh(top.share_gt_10, 0)} dintre produse diferă cu peste 10 % între magazinele rețelei.`],
-    ["variabilitate.html", "Schimbări și promoții", `Un preț se schimbă în medie o dată la ${fmt.d(N, 0)} luni; promoțiile diferă mult de la o rețea la alta.`],
-    ["produse.html", "Produse", `Caută printre ${fmt.n(prd.n)} de produse și vezi în ce rețea și în ce magazine costă mai puțin.`],
-    ["geografie.html", "Geografie", (() => { let t = null; for (const n of geo.networks) if (!["Penny", "Lidl", "Kaufland", "Supeco"].includes(n)) for (const b of geo.buckets) { const c = geo.c1[n][b]; if (c?.n >= 30 && (!t || Math.abs(c.med - 100) > Math.abs(t.v - 100))) t = { n, v: c.med }; } return t ? `În aceeași rețea, prețul diferă puțin între județe; cea mai mare diferență după mărimea localității este la ${t.n} (${fmt.d(t.v)} față de 100).` : "Prețul aceleiași rețele pe județe și după mărimea localității."; })()],
-    ["disponibilitate.html", "Disponibilitate", `${fmt.sh((av.classes.total["o singură rețea"] || 0) / Object.values(av.classes.total).reduce((a, b) => a + b, 0))} dintre produse apar într-o singură rețea.`],
-    ["metodologie.html", "Metodă și date", "Cum calculăm numerele și ce limite au datele."],
-  ].map(([hr, t, d]) => h("li", {}, [h("a", { href: hr, text: t }), h("span", { text: d })]))));
   main.append(dataBox());
 } catch (e) { fail(e); }
 </script></body></html>

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Promoții reale · Prețuri în magazine</title>
+<title>Promoții reale · Prețuri în supermarketuri</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox, promoTotal } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -14,7 +14,7 @@ try {
   const names = Object.keys(P.networks).sort();
   const files = await Promise.all(names.map((n) => get("promotii-" + n.toLowerCase())));
   const all = files.flat(), ver = await get("promotii-verificat");
-  const total = Object.values(P.networks).reduce((a, x) => a + x[0], 0);
+  const total = promoTotal(P);
   main.append(opener(`<mark>${fmt.n(total)}</mark> de produse costă acum cu cel puțin 10 % mai puțin decât de obicei.`));
   const sec = section("Lista promoțiilor"); main.append(sec);
   const cats = [...new Set(all.map((r) => r[2]))].sort((a, b) => a.localeCompare(b, "ro"));
