@@ -6,14 +6,14 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat, dataBox } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, barRows, stackRows, smallMultiples, date, netColor, NETS, COPIED, mix, heat, dataBox, availShares } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
 try {
   const D = await get("disponibilitate");
-  const C = D.classes.total, tot = Object.values(C).reduce((a, b) => a + b, 0), one = C["o singură rețea"] || 0, every = C["peste tot"] || 0;
-  main.append(opener(`<mark>${fmt.sh(one / tot)}</mark> dintre produse apar într-o singură rețea; doar ${fmt.sh(every / tot, 1)} sunt «peste tot».`, `${fmt.n(D.n_products)} de produse · ${D.per_network.length} rețele`));
+  const C = D.classes.total, tot = Object.values(C).reduce((a, b) => a + b, 0), { one, every } = availShares(D);
+  main.append(opener(`<mark>${fmt.sh(one)}</mark> dintre produse apar într-o singură rețea; doar ${fmt.sh(every, 1)} sunt «peste tot».`, `${fmt.n(D.n_products)} de produse · ${D.per_network.length} rețele`));
   main.append(callout("Atenție la citire:", "sursa nu spune când un produs dispare dintr-un magazin. Un preț rămâne «activ» până la următoarea schimbare, chiar dacă produsul nu se mai vinde. Aici «are produsul» înseamnă «sursa a dat un preț pentru el în acel magazin și magazinul încă este citit»."));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
   const ord = D.per_network.map((q) => q.name), isA = (n) => COPIED.includes(n);

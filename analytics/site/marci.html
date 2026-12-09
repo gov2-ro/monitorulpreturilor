@@ -6,12 +6,12 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, dataBox } from "./app.js";
+import { h, LOW_N, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, barRows, netColor, COPIED, esc, dataBox, ownLabel } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
   const M = await get("marci"), NM = M.nets;
-  const pl = Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v);
+  const pl = ownLabel(M);
   const nobr = new Set(M.no_brand);
   main.append(opener(`La ${pl[0].n}, <mark>${fmt.sh(pl[0].v, 0)}</mark> dintre produse sunt marcă proprie.`));
   main.append(callout("Atenție la citire:", `Auchan și Penny nu trimit marca produsului. Pentru ele găsim marca proprie doar după nume, deci ponderea lor este mai mică decât în realitate.`));

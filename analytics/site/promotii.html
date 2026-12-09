@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox } from "./app.js";
+import { h, fmt, dmy, get, boot, fail, opener, callout, section, table, select, esc, dataBox, promoTotal } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -14,7 +14,7 @@ try {
   const names = Object.keys(P.networks).sort();
   const files = await Promise.all(names.map((n) => get("promotii-" + n.toLowerCase())));
   const all = files.flat(), ver = await get("promotii-verificat");
-  const total = Object.values(P.networks).reduce((a, x) => a + x[0], 0);
+  const total = promoTotal(P);
   main.append(opener(`<mark>${fmt.n(total)}</mark> de produse costă acum cu cel puțin 10 % mai puțin decât de obicei.`));
   const sec = section("Lista promoțiilor"); main.append(sec);
   const cats = [...new Set(all.map((r) => r[2]))].sort((a, b) => a.localeCompare(b, "ro"));

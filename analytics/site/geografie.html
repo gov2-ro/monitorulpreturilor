@@ -6,11 +6,10 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc, dataBox } from "./app.js";
+import { h, s, fmt, dmy, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, select, netColor, NETS, COPIED, mix, heat, esc, dataBox, TOWN as BLL, townTop } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const BL = { "<5k": "sub 5 mii", "5–20k": "5–20 mii", "20–100k": "20–100 mii", "100–300k": "100–300 mii", ">300k": "București" };
-const BLL = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
 const sg1 = (v) => fmt.sg(v - 100);
 // county map: plain SVG from the GeoJSON; val(nameRo) -> {fill, hatch, tip} | null
 function countyMap(host, w, gj, names, val) {
@@ -32,8 +31,7 @@ try {
   const [G, gj] = await Promise.all([get("geografie"), fetch("data/judete.geojson").then((r) => r.json())]);
   const ord = NETS.filter((n) => G.networks.includes(n)), isA = (n) => COPIED.includes(n);
   // headline: strongest town-size effect among networks without copies (n >= 30)
-  let top = null;
-  for (const n of ord) if (!isA(n)) for (const b of G.buckets) { const c = G.c1[n][b]; if (c?.n >= 30 && (!top || Math.abs(c.med - 100) > Math.abs(top.v - 100))) top = { n, b, v: c.med, k: c.n }; }
+  const top = townTop(G);
   main.append(opener(`${top.n}: magazinele din ${BLL[top.b]} sunt cu <mark>${fmt.pct(Math.abs(top.v - 100), 1)}</mark> mai ${top.v > 100 ? "scumpe" : "ieftine"} decât mediana.`, `${fmt.n(G.n_stores)} de magazine`));
   main.append(callout("Atenție la citire:", `la ${COPIED.join(", ")}, multe prețuri din magazine sunt copiate de la 2–3 magazine-santinelă; aici folosim doar prețurile citite direct sau confirmate de o citire. În zonele cu peste 50 de magazine pe o rază de căutare, sursa poate omite magazinele cele mai scumpe.`));
   const sec = (t) => { const e = section(t); main.append(e); return e; };

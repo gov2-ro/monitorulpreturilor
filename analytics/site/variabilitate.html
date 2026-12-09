@@ -6,11 +6,11 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeMonths, esc, dataBox } from "./app.js";
+import { h, s, fmt, date, get, boot, fail, opener, section, chartCard, table, lineChart, dotPlot, stackRows, barRows, sparkline, chipRow, applySel, netColor, rng, changeEvery, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
-  const v = await get("variabilitate"), pn = v.per_network, N = Math.max(1, Math.round(changeMonths(v)));
+  const v = await get("variabilitate"), pn = v.per_network, N = changeEvery(v);
   main.append(opener(`Un preț se schimbă în medie o dată la <mark>${N}</mark> ${N === 1 ? "lună" : "luni"}.`));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
