@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, META, rng, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, get, boot, fail, opener, callout, kpi, section, chartCard, table, lineChart, smallMultiples, NETS, netColor, lowUntil, META, rng, esc, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 try {
@@ -51,6 +51,38 @@ try {
     callout("Limită:", "sursa nu spune când un produs dispare dintr-un magazin. De aceea nu numărăm produsele scoase și nu măsurăm cât timp rămâne un produs într-o rețea.", "wide"),
     callout("Limită:", "sursa întoarce cel mult 50 de magazine pe răspuns, în ordinea prețului. Unde sunt peste 50 de magazine pe rază, magazinele cele mai scumpe pot lipsi. Pagina Geografie compară aceste zone cu restul.", "wide"),
     callout("Limită:", "coloana de unitate de măsură are erori. Nu o folosim; de aceea nu comparăm prețuri pe kilogram sau pe litru.", "wide"));
+
+  // Date deschise: one line for each public file. A new file is one new line here.
+  // [path, link (example for a pattern), what it holds, main fields]
+  const FILES = [
+    ["meta.json", "meta.json", "Starea construirii: data, acoperirea, golul de colectare.", "built_at, last_day, n_stores, n_networks, n_products, n_panel, gaps, frozen"],
+    ["cost.json", "cost.json", "Indicele de preț, grupele, coșurile și inflația oficială (IAPC).", "weeks, series (id, name, kind, v, n, low, bridge), fixed_panel, chain_monthly, hicp, baskets (series, per_network_latest, items), fresh, gaps, frozen, groups"],
+    ["retele.json", "retele.json", "Nivelul fiecărei rețele față de mediană, lunar, și comparația între perechi de rețele.", "networks, months, monthly_level, monthly_n, monthly_median, latest_level, pairwise"],
+    ["magazine.json", "magazine.json", "Diferențele dintre magazinele aceleiași rețele.", "distribution (p5–p95 pe rețea), classification (clasa A, B sau C), county, cheapest_stores, dearest_stores, n_stores"],
+    ["geografie.json", "geografie.json", "Prețuri pe județe și pe mărimea localității; expunerea la limita de 50 de magazine pe răspuns.", "levels, b1–b4 (pe județ și pe treaptă de populație), c1–c3, trunc, tierA, buckets, geo_names, anchors"],
+    ["disponibilitate.json", "disponibilitate.json", "Produse active, răspândirea lor și produsele noi pe lună.", "per_network, pairs, breadth, tierA_breadth, size_bucket, size_fmt, listings, classes"],
+    ["variabilitate.json", "variabilitate.json", "Schimbări de preț, promoții și variația prețurilor.", "per_network (changes_per_30d, up_share, bins, promo_share, promo_depth), per_category, within_network_cv, promo_month, top_volatile"],
+    ["produse.json", "produse.json", "Cele mai mari diferențe de preț între rețele, pe categorii.", "weeks, asof, shards, n, savings (cat, n, items: id, name, lo, hi, gap, pct, nn), tier_a"],
+    ["search-<k>.json", "search-0.json", "Indexul de căutare, în fișiere de cel mult 300 KB. Un rând pe produs.", "id, nume, categorie, număr de rețele, cel mai mic preț, preț pe unitate, unitatea, ambalaje posibil diferite"],
+    ["p/<id>.json", "p/1013048.json", "Un fișier pentru fiecare produs din panou: prețul săptămânal pe rețea, prețurile din magazine, promoțiile și verdictul «Merită acum?».", "id, name, cat, asof, s, cheap, live, cty, top, promo, u, amb, pl, brand, v"],
+    ["promotii.json", "promotii.json", "Numărul de promoții reale pe rețea.", "asof, networks, counts, n_verify, top_per_network"],
+    ["promotii-<rețea>.json", "promotii-lidl.json", "Promoțiile reale ale unei rețele (cele mai mari 1.200 în lei); promotii-verificat.json are scăderile de peste 60 %. Un rând pe produs.", "id, nume, categorie, rețea, preț acum, preț obișnuit, economie în lei, economie în %, magazine, marcaj de promoție, cel mai mic preț, preț copiat, preț pe unitate, unitatea"],
+    ["explorator.json", "explorator.json", "Lista categoriilor și a fișierelor explorator.", "nets, cats (id, name, n, files), n, asof"],
+    ["ex-<categorie>-<k>.json", "ex-4-0.json", "Produsele unei categorii, în fișiere de cel mult 300 KB. Un rând pe produs.", "id, nume, marcă, indicatori, preț, preț pe unitate, unitatea, ambalaj, rețele, magazine, rețelele (masca de biți), diferența, categoria"],
+    ["marci.json", "marci.json", "Nivelul de preț al mărcilor și ponderea mărcilor proprii.", "brands (brand, n, lv pe rețea), pl_share, pl_cats, nets, no_brand, asof"],
+    ["populare.json", "populare.json", "Categoriile de zi cu zi: prețul pe unitate pe rețea și produsele cele mai răspândite.", "cats (key, label, base, nets: n, p25, med, p75, min), stats, top, top_by_cat, asof"],
+    ["calitate.json", "calitate.json", "Calitatea datelor: numărători, regulile aplicate, magazine și prețuri pe zi.", "counters, rule_b, rule_shares, net_day_stats, posts_per_day, active_pairs_per_day, stores_active_per_day, panel_per_week, basket_jumps"],
+    ["judete.geojson", "judete.geojson", "Conturul județelor, pentru hartă.", "features: geometrie și properties (name, cod)"],
+  ];
+  const built = META.built_at ? dmy(META.built_at.slice(0, 10)) : "–";
+  sec("Date deschise",
+    h("p", { class: "prose", text: `Fișierele de mai jos sunt publice, în folderul data/. Construite la ${built}.` }),
+    h("div", {}, table(FILES, [["Fișier", (f) => `<a href="data/${esc(f[1])}">${esc(f[0])}</a>`], ["Conține și câmpuri principale", (f) => `${esc(f[2])}<small>${esc(f[3])}</small>`]])),
+    h("ul", { class: "prose", style: "padding-left:20px" }, [
+      "Sursa prețurilor: monitorulpreturilor.info (ANPC / Consiliul Concurenței).",
+      "Datele calculate de acest proiect: licență CC BY 4.0. Menționează sursa: alimente.gov2.ro.",
+      "Proiect experimental (demonstrație), în testare. Datele sunt în curs de verificare și pot conține erori. Fișierele își pot schimba formatul fără anunț.",
+    ].map((t) => h("li", { text: t }))));
 
   const c = q.counters, nn = q.net_day_stats, lowMs = date(lowUntil()).getTime();
   sec("Confidențialitate", h("p", { text: "Pentru notițe și evidențieri, acest site folosește Pinz, încărcat de la jsDelivr (cdn.jsdelivr.net). Ca orice server care trimite fișiere, jsDelivr vede adresa IP a vizitatorului. Notițele rămân în browserul vizitatorului. Ele pleacă doar când vizitatorul le trimite prin e-mail." }));
