@@ -6,17 +6,17 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, lin, niceTicks, netColor, NETS, COPIED, rng, dataBox, storeSpread } from "./app.js";
+import { h, s, fmt, get, boot, fail, opener, callout, section, chartCard, table, dotPlot, stackRows, lin, niceTicks, netColor, NETS, COPIED, rng, live, liveFirst, dataBox, storeSpread } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const T = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 try {
   const m = await get("magazine"), cl = Object.fromEntries(m.classification.map((c) => [c.name, c]));
-  const byVar = storeSpread(m), calm = [...m.classification].filter((c) => !c.tier_a_caveat).sort((a, b) => a.share_gt_10 - b.share_gt_10)[0];
+  const byVar = live(storeSpread(m)), calm = [...live(m.classification)].filter((c) => !c.tier_a_caveat).sort((a, b) => a.share_gt_10 - b.share_gt_10)[0];
   main.append(opener(`Cele mai mari diferențe între magazine: ${byVar[0].name}, ${byVar[1].name}. Cele mai mici: ${calm.name}.`, `${fmt.n(m.n_stores)} de magazine`));
   main.append(callout("Atenție la citire:", m.caveat_tier_a));
   const sec = (t) => { const e = section(t); main.append(e); return e; };
-  const dist = [...m.distribution].sort((a, b) => (b.p75 - b.p25) - (a.p75 - a.p25));
+  const dist = liveFirst([...m.distribution].sort((a, b) => (b.p75 - b.p25) - (a.p75 - a.p25)));
 
   // 1. range plot
   let e = sec("Cât diferă magazinele aceleiași rețele");
@@ -76,11 +76,11 @@ try {
   const duo = h("div", { class: "duo" }); e.append(duo);
   const lab = (x) => `${x.network}, ${x.county || "județ necunoscut"}`;
   for (const [ttl, arr, word] of [["Cele mai ieftine magazine", m.cheapest_stores, "ieftin"], ["Cele mai scumpe magazine", m.dearest_stores, "scump"]]) {
-    const vis = arr.slice(0, 10).map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), a = arr[0];
+    const vis = live(arr, (x) => x.network).slice(0, 10).map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), a = vis[0];
     duo.append(h("figure", { class: "cc" }, [h("h3", { text: ttl }), h("p", { class: "take", text: `Cel mai ${word}: ${lab(a)}, ${fmt.d(a.rel)} față de mediana rețelei.` }),
       h("div", { class: "plot" }, table(vis, [["Magazin", (x) => lab(x)], ["Tip", (x) => x.type || "–"], ["Raport", (x) => fmt.d(x.rel), "n"], ["n", (x) => fmt.n(x.n), "n"]])),
       h("p", { class: "foot", text: "Raport față de propria rețea, nu față de toate magazinele · n = produse comparate în magazin · ultimele 30 de zile." + (vis.some((x) => x._hatch) ? " Rândurile hașurate: prețuri parțial copiate." : "") }),
-      h("details", {}, [h("summary", { text: "Vezi datele ca tabel" }), table(arr.map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), [["Magazin", (x) => lab(x)], ["Cod magazin", (x) => x.store_id, "n"], ["Tip", (x) => x.type || "–"], ["Raport", (x) => fmt.d(x.rel), "n"], ["Produse comparate", (x) => fmt.n(x.n), "n"]])])]));
+      h("details", {}, [h("summary", { text: "Vezi datele ca tabel" }), table(live(arr, (x) => x.network).map((x) => ({ ...x, _hatch: COPIED.includes(x.network) })), [["Magazin", (x) => lab(x)], ["Cod magazin", (x) => x.store_id, "n"], ["Tip", (x) => x.type || "–"], ["Raport", (x) => fmt.d(x.rel), "n"], ["Produse comparate", (x) => fmt.n(x.n), "n"]])])]));
   }
   main.append(dataBox());
 } catch (e) { fail(e); }

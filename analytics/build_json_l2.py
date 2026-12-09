@@ -51,7 +51,7 @@ def r2(x):
 
 
 # ------------------------------------------------------------------ products + availability (one postings pass)
-def build_products(db, outdir, sg, wf, limit, last):
+def build_products(db, outdir, sg, wf, limit, last, frozen=frozenset()):
     weeks = [r[0] for r in db.execute("SELECT DISTINCT day FROM net_day ORDER BY day")]
     widx = {d: i for i, d in enumerate(weeks)}
     W = len(weeks)
@@ -109,7 +109,7 @@ def build_products(db, outdir, sg, wf, limit, last):
         # A2: share of weeks cheapest (regular, >= 2 networks)
         cheap = defaultdict(lambda: [0, 0])
         for w in range(W):
-            vals = [(reg[n][w], n) for n in reg if w in reg[n]]
+            vals = [(reg[n][w], n) for n in reg if w in reg[n] and nname(n) not in frozen]
             if len(vals) >= 2:
                 lo = min(v for v, _ in vals)
                 for v, n in vals:
@@ -147,6 +147,8 @@ def build_products(db, outdir, sg, wf, limit, last):
             for p, sid, _ in lst:
                 byc[sg[sid][3] or "?"].append(p)
             cty[nname(n)] = sorted([[c, len(v), r2(median(v)), r2(min(v))] for c, v in byc.items()], key=lambda x: x[2])
+            if nname(n) in frozen:
+                continue   # a frozen network is not in the list of the cheapest prices
             # groups of (network, price) for the cheapest list
             byp = defaultdict(list)
             for p, sid, sd in lst:
@@ -165,13 +167,13 @@ def build_products(db, outdir, sg, wf, limit, last):
             tot = 0
             for (sd, pr), dep in ep.items():
                 w = (sd - w0) // 7
-                others = [reg[m][w] for m in reg if m != n and w in reg[m]]
+                others = [reg[m][w] for m in reg if m != n and w in reg[m] and nname(m) not in frozen]
                 if others:
                     tot += 1
                     below += pr < min(others)
             last_ep = max(ep)
             promo[nname(n)] = {"n": len(ep), "disc": round(100 * (1 - median(list(ep.values()))), 1),
-                               "below": round(below / tot, 3) if tot else None, "nb": tot,
+                               "below": round(below / tot, 3) if tot and nname(n) not in frozen else None, "nb": tot,
                                "last": [day_str(last_ep[0]), r2(last_ep[1])],
                                "share": round(sum(v[3] for v in nd[n].values()) / len(nd[n]), 3) if nd[n] else None}
         obj = {"id": pid, "name": names.get(pid), "cat": clabel(cat.get(pid)), "asof": day_str(last),
@@ -203,6 +205,7 @@ def build_products(db, outdir, sg, wf, limit, last):
             obj, reg, lw = product_json(pid, srows)
             sizes.append(write(pdir, f"{pid}.json", obj))
             lastv = {nname(n): v[max(v)] for n, v in reg.items() if v}
+            lastv = {k: v for k, v in lastv.items() if k not in frozen} or lastv   # "De la": not the price of a frozen network
             search.append([pid, names.get(pid) or "", clabel(cat.get(pid)), len(obj["live"]),
                            r2(min(lastv.values())) if lastv else None])
             # A5 source: last 4 weeks, regular, rule B
@@ -211,7 +214,8 @@ def build_products(db, outdir, sg, wf, limit, last):
                 for n, v in reg.items():
                     xs = [v[w] for w in range(lw - 3, lw + 1) if w in v]
                     if xs:
-                        m4[nname(n)] = sum(xs) / len(xs)
+                        if nname(n) not in frozen:
+                            m4[nname(n)] = sum(xs) / len(xs)
                 if len(m4) >= 3:
                     savings_src.append((cat.get(pid), pid, m4))
 
@@ -368,6 +372,11 @@ def ssq(groups):
     return sum(sum((x - sum(g) / len(g)) ** 2 for x in g) for g in groups if g)
 
 
+def frozen_nets(outdir):
+    """Frozen networks (short names), as build_json.py wrote them to meta.json (stale list in the source: never cheapest or dearest)."""
+    return set(json.load(open(os.path.join(outdir, "meta.json"), encoding="utf-8")).get("frozen") or [])
+
+
 def net_levels(outdir):
     """National level of each network (median ratio, the headline of retele.json), by short name."""
     ret = json.load(open(os.path.join(outdir, "retele.json"), encoding="utf-8"))
@@ -384,7 +393,7 @@ def store_indices(db, geo):
 
 
 def build_geo_json(db, geo, sg, outdir, P):
-    level = net_levels(outdir)
+    level, frozen = net_levels(outdir), frozen_nets(outdir)
     rel, ta = store_indices(db, geo)
     ta = {sid: v[0] for sid, v in ta.items()}
     # store value: non-Tier-A -> store_rel; Tier-A -> full-scan index
@@ -487,12 +496,12 @@ def build_geo_json(db, geo, sg, outdir, P):
     present = defaultdict(set)
     for s in stores:
         present[s["uat"]].add(s["net"])
-    lv_rank = {n: level[n] for n in level}
+    lv_rank = {n: level[n] for n in level if n not in frozen}   # a frozen network is never the cheapest one present
     def cheapest(ns):
         c = [(lv_rank[n], n) for n in ns if n in lv_rank]
         return min(c) if c else None
     c3 = {b: {"uats": 0, "pop": 0, "uats_store": 0, "pop_store": 0, "net_pop": Counter(), "cheap_pop": Counter(),
-              "lvl_w": 0.0} for b in BKT}
+              "lvl_w": 0.0, "lvl_pop": 0} for b in BKT}
     from build_geo import bucket as bk
     for u, (name, jud, tip, pp) in pops.items():
         b = bk(pp)
@@ -509,12 +518,13 @@ def build_geo_json(db, geo, sg, outdir, P):
             if ch:
                 c["cheap_pop"][ch[1]] += pp
                 c["lvl_w"] += ch[0] * pp
+                c["lvl_pop"] += pp
     c3j = {b: {"uats": c["uats"], "pop": c["pop"], "uats_store": c["uats_store"], "pop_store": c["pop_store"],
                "net_share": {n: round(v / c["pop"], 3) for n, v in c["net_pop"].items()},
                "cheap_share": {n: round(v / c["pop_store"], 3) for n, v in c["cheap_pop"].items()} if c["pop_store"] else {},
-               "cheap_level": round(c["lvl_w"] / c["pop_store"], 1) if c["pop_store"] else None} for b, c in c3.items()}
+               "cheap_level": round(c["lvl_w"] / c["lvl_pop"], 1) if c["lvl_pop"] else None} for b, c in c3.items()}
     # B4 per county: share of the population whose own UAT has a cheap network; cheapest level present
-    cpop = defaultdict(lambda: [0, 0, 0, 0.0])  # county -> pop, pop with a store, pop with a cheap network, level*pop
+    cpop = defaultdict(lambda: [0, 0, 0, 0.0, 0])  # county -> pop, pop with a store, pop with a cheap network, level*pop, pop with a ranked network
     cnets = defaultdict(set)
     cst = Counter()
     for s in stores:
@@ -529,11 +539,12 @@ def build_geo_json(db, geo, sg, outdir, P):
             ch = cheapest(ns)
             if ch:
                 c[3] += ch[0] * pp
+                c[4] += pp
                 c[2] += pp if ch[0] <= CHEAP else 0
     b4 = []
-    for c, (pp, ps, pc_, lw) in cpop.items():
+    for c, (pp, ps, pc_, lw, pl) in cpop.items():
         b4.append({"county": c, "pop": pp, "store_share": round(ps / pp, 3), "cheap_share": round(pc_ / pp, 3),
-                   "level": round(lw / ps, 1) if ps else None, "nets": sorted(cnets.get(c, ())), "stores": cst[c]})
+                   "level": round(lw / pl, 1) if pl else None, "nets": sorted(cnets.get(c, ())), "stores": cst[c]})
     b4.sort(key=lambda x: x["cheap_share"])
     # Tier-A summary: how much of the final state is read, not copied
     stat = defaultdict(lambda: [0, 0, 0])
@@ -562,7 +573,7 @@ def build_geo_json(db, geo, sg, outdir, P):
         for r in csv.DictReader(f):
             jud[r["nume_ascii"]] = r["nume"]
     return {"networks": nets_ord, "levels": level, "b1": b1, "b2": b2, "b3": b3, "c1": c1, "c2": c2, "c3": c3j, "b4": b4,
-            "trunc": tr, "tierA": fsum, "cheap_nets": sorted(n for n, v in level.items() if v <= CHEAP), "cheap_max": CHEAP, "buckets": BKT, "geo_names": jud,
+            "trunc": tr, "tierA": fsum, "cheap_nets": sorted(n for n, v in level.items() if v <= CHEAP and n not in frozen), "cheap_max": CHEAP, "buckets": BKT, "geo_names": jud,
             "n_stores": sum(1 for s in stores if s["val"] is not None),
             "anchors": dict(zip(("n", "dense", "dense_stores"), geo.execute(
                 "SELECT COUNT(*), SUM(pool > 50), SUM(CASE WHEN pool > 50 THEN covered END) FROM anchors").fetchone()))}
@@ -574,7 +585,7 @@ def build_localities(db, geo, sg, outdir, last):
     """loc-index.json (one row per UAT with an active store) and loc/<county>.json (detail of each UAT).
     Method: docs/analytics-methods.md, section "Locality page"."""
     t0 = time.time()
-    level = net_levels(outdir)
+    level, frozen = net_levels(outdir), frozen_nets(outdir)
     rel, ta = store_indices(db, geo)
     ll = {sid: (lat, lon) for sid, lat, lon in db.execute("SELECT store_id, lat, lon FROM stores_dim")}
     st = {}   # active consumer stores: sid -> (net short name, net id, uat)
@@ -638,24 +649,26 @@ def build_localities(db, geo, sg, outdir, last):
             per[n] = {j: min(pp[p] for p in it["product_ids"] if p in pp)
                       for j, it in enumerate(items) if any(p in pp for p in it["product_ids"])}
         # ranking loop of build_baskets: networks with >= half of the items; drop the one with the fewest items
-        cand = [n for n in per if len(per[n]) >= 0.5 * len(items)]
+        cand = [n for n in per if len(per[n]) >= 0.5 * len(items) and nname(n) not in frozen]
         common = set()
         while cand:
             common = set.intersection(*[set(per[n]) for n in cand])
             if len(common) >= 0.6 * len(items) or len(cand) <= 3:
                 break
             cand.remove(min(cand, key=lambda n: len(per[n])))
+        # a frozen network is listed after the ranked ones (flag 1), on the common items, when it has all of them
+        fz = [n for n in per if nname(n) in frozen and cand and common and common <= set(per[n])]
         out = {"id": b["id"], "t": len(items), "c": 0, "r": [],
-               "u": sorted([nname(n), len(per[n])] for n in per if n not in cand or len(cand) < 2 or len(common) < LOC_MIN_COMMON * len(items))}
+               "u": sorted([nname(n), len(per[n])] for n in per if (n not in cand and n not in fz) or len(cand) < 2 or len(common) < LOC_MIN_COMMON * len(items))}
         if len(cand) < 2 or len(common) < LOC_MIN_COMMON * len(items):
             return out
         r = []
-        for n in cand:
+        for n in cand + fz:
             loc = sum(items[j]["qty_per_week"] * per[n][j] for j in common)
             nv = [nat_item(items[j], n) for j in common]
             natc = None if None in nv else sum(items[j]["qty_per_week"] * x for j, x in zip(common, nv))
-            r.append([nname(n), round(loc, 2), r2(natc), len(per[n])])
-        out.update(c=len(common), r=sorted(r, key=lambda x: x[1]))
+            r.append([nname(n), round(loc, 2), r2(natc), len(per[n])] + ([1] if n in fz else []))
+        out.update(c=len(common), r=sorted(r, key=lambda x: (len(x) > 4, x[1])))   # ranked first, frozen last
         return out
 
     # files
@@ -679,14 +692,14 @@ def build_localities(db, geo, sg, outdir, last):
             stores.append([sg[s][1] or "", n, sg[s][6] or "", round(ix[0], 1) if ix else None, ix[1] if ix else None,
                            None if lat is None else round(lat, 5), None if lon is None else round(lon, 5)])
         stores.sort(key=lambda x: (x[1], x[3] is None, x[3] or 0, x[0]))
-        ch = min(((level[n], n) for n in present if n in level), default=None)
+        ch = min(((level[n], n) for n in present if n in level and n not in frozen), default=None)
         bks = [basket(u, b) for b in cfg]
         for bk in bks:
             if bk["r"]:
                 z = stats[bk["id"]]
                 z[0] += 1
                 z[1].append(bk["c"])
-                for net, loc, natc, _ in bk["r"]:
+                for net, loc, natc, *_ in bk["r"]:
                     z[2] += 1
                     z[3] += net in tan
                     if natc:
@@ -744,7 +757,7 @@ def main():
     if a.only_loc:
         build_localities(db, geo, sg, a.out, last)
         return
-    P = build_products(db, a.out, sg, wf, a.limit_products, last)
+    P = build_products(db, a.out, sg, wf, a.limit_products, last, frozen_nets(a.out))
     nshards = write_search(a.out, P)
     write(a.out, "produse.json", {"weeks": [day_str(d) for d in P["weeks"]], "asof": day_str(last), "shards": nshards,
                                   "n": len(P["search"]), "savings": build_savings(P, db),

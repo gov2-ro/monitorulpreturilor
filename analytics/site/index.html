@@ -7,7 +7,7 @@
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
 import { h, s, SITE, META, fmt, dmy, date, get, boot, fail, opener, kpi, section, chartCard, table, lineChart, dotPlot, gapSpans, sparkline, mon, period, rng, esc, idxInfo, levelRows, levelDomain, levelEnds, lin,
-  changeEvery, promoTotal, storeSpread, ownLabel, availShares, townTop, TOWN, dataBox } from "./app.js";
+  changeEvery, live, promoTotal, storeSpread, ownLabel, availShares, townTop, TOWN, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const de = (n) => (n % 100 === 0 || n % 100 >= 20 ? " de " : " ");   // Romanian: "20 de magazine", "9 rețele"
@@ -55,7 +55,7 @@ try {
       const row = (x) => h("div", { class: "spr" }, [h("span", { text: x.q.name }), h("span", { html: sp(x.q.v, `${x.q.name}: 100 în ${dmy(x.i.first)}, ${fmt.d(x.i.last_v)} în ${dmy(x.i.last)}`, (v) => fmt.sg(v - 100), 150, 28) })]);
       return card("Grupe de alimente", fmt.sg(top.ch), `${top.q.name}: cea mai mare creștere. ${bot.map((x) => x.q.name).join(", ")}: ${minR}.`, h("div", {}, [row(top), row(bot[0])]), [["cost.html", "Vezi grupele"]]); }),
     safe(() => card("Rețele", fmt.d(lo.v), `${lo.name}, cea mai ieftină rețea; ${hi.name}, cea mai scumpă: ${fmt.d(hi.v)}. 100 = mediana rețelelor.`, levelStrip(rows, lo, hi), [["retele.html", "Vezi rețelele"]])),
-    safe(() => { const P = D.promotii, top = Object.entries(P.networks).sort((a, b) => b[1][0] - a[1][0])[0];
+    safe(() => { const P = D.promotii, top = live(Object.entries(P.networks), (e) => e[0]).sort((a, b) => b[1][0] - a[1][0])[0];
       return card("Promoții reale", fmt.n(promoTotal(P)), `Produse cu cel puțin 10 % sub prețul obișnuit. Cele mai multe: ${top[0]} (${fmt.n(top[1][0])}).`, null, [["promotii.html", "Vezi promoțiile"]]); }),
     safe(() => { const N = changeEvery(D.variabilitate); return card("Schimbări de preț", `${N} ${N === 1 ? "lună" : "luni"}`, "Intervalul mediu dintre două schimbări ale prețului, la același produs și magazin.", null, [["variabilitate.html", "Vezi schimbările"]]); }),
     safe(() => { const t = storeSpread(D.magazine)[0]; return card("Magazinele aceleiași rețele", fmt.sh(t.share_gt_10), `Din produsele ${t.name} diferă cu peste 10 % între magazine.`, null, [["magazine.html", "Vezi magazinele"]]); }),

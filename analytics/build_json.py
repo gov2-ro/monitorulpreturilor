@@ -391,7 +391,7 @@ def build_cost(db, meta):
             "WHERE source='HICP' AND coicop IN ('CP00','CP01') ORDER BY period"):
         hicp[coicop].append({"period": period, "mom": mom})
 
-    baskets = build_baskets(db, meta)
+    baskets = build_baskets(db, meta, frozen)
     return {
         "weeks": [day_str(d) for d in weeks],
         "series": series,
@@ -411,7 +411,8 @@ def build_cost(db, meta):
     }, series, months, fixed_idx
 
 
-def build_baskets(db, meta):
+def build_baskets(db, meta, frozen=frozenset()):
+    """frozen: network ids left out of the ranking and of the common items; listed last, flagged, when they have every common item."""
     cfg = json.load(open(os.path.join(ROOT, "config", "baskets.json"), encoding="utf-8"))["baskets"]
     pids = sorted({p for b in cfg for it in b["items"] for p in it["product_ids"]})
     q = ",".join(map(str, pids))
@@ -445,7 +446,7 @@ def build_baskets(db, meta):
         per = {}
         for n in nets_seen:
             per[n] = {j: item_price(it, n, i) for j, it in enumerate(items) if item_price(it, n, i) is not None}
-        cand = [n for n in per if len(per[n]) >= 0.5 * len(items)]
+        cand = [n for n in per if len(per[n]) >= 0.5 * len(items) and n not in frozen]
         common = set(range(len(items)))
         while cand:
             common = set.intersection(*[set(per[n]) for n in cand])
@@ -476,6 +477,11 @@ def build_baskets(db, meta):
                            "cost_week": round(sum(items[j]["qty_per_week"] * per[n][j] for j in common), 2),
                            "items_common": len(common), "items_found": len(per[n]), "items_total": len(items)})
         ranked.sort(key=lambda x: x["cost_week"])
+        for n in sorted(frozen & set(per), key=nname):   # frozen network: after the ranked ones, only on the common items
+            if common and common <= set(per[n]):
+                ranked.append({"network": nname(n), "id": n, "frozen": True,
+                               "cost_week": round(sum(items[j]["qty_per_week"] * per[n][j] for j in common), 2),
+                               "items_common": len(common), "items_found": len(per[n]), "items_total": len(items)})
         # item table (latest week): label, weekly quantity, common flag, and per ranked network [price, product id]
         item_rows = []
         for j, it in enumerate(items):
@@ -487,7 +493,7 @@ def build_baskets(db, meta):
                 tot = sum(x["qty_per_week"] * x["prices"][r["id"]][0] for x in item_rows if x["common"])
                 log.debug("basket check %-8s %-10s items sum %8.2f cost_week %8.2f %s", b["id"], r["network"], tot, r["cost_week"],
                           "OK" if abs(tot - r["cost_week"]) <= 0.01 else "MISMATCH")
-        unranked = [{"network": nname(n), "items_found": len(per[n])} for n in per if n not in cand]
+        unranked = [{"network": nname(n), "items_found": len(per[n])} for n in per if n not in cand and n not in {r["id"] for r in ranked}]
         out.append({"id": b["id"], "name": b["name_ro"], "items_total": len(items), "series": series,
                     "per_network_latest": ranked, "unranked": unranked, "common_items": len(common), "items": item_rows,
                     "jumps": jumps, "as_of": day_str(wk[-1])})

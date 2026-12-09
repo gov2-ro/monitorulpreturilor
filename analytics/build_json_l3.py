@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 from build_json import load_cats, clabel, median, nname, day_str  # noqa: E402
-from build_json_l2 import write, r2, MAX_FILE  # noqa: E402
+from build_json_l2 import write, r2, MAX_FILE, frozen_nets  # noqa: E402
 from build_geo import TIER_A  # noqa: E402
 import networks as nets  # noqa: E402
 import scope  # noqa: E402
@@ -67,6 +67,7 @@ def augment_products(outdir, attr, limit):
     if limit:
         files = files[:limit]
     cnt = Counter()
+    frozen = frozen_nets(outdir)
     for f in files:
         with open(f, encoding="utf-8") as fh:
             p = json.load(fh)
@@ -87,7 +88,7 @@ def augment_products(outdir, attr, limit):
             if r is None:
                 cnt["no_verdict"] += 1
                 continue
-            oth = [(o["r"][idx], n2) for n2, o in s.items() if n2 != net and o["r"][idx] is not None]
+            oth = [(o["r"][idx], n2) for n2, o in s.items() if n2 != net and n2 not in frozen and o["r"][idx] is not None]   # a frozen network is never the cheapest other
             if oth:
                 m = min(oth)
                 r += [r2(m[0]), m[1]]
@@ -144,6 +145,7 @@ def step_meta(db, outdir, attr):
 def step_promo(db, outdir, attr):
     last = int(db.execute("SELECT value FROM build_meta WHERE key='l3_last_day'").fetchone()[0])
     names = {r[0]: (r[1], r[2]) for r in db.execute("SELECT product_id, name, categ_id FROM pdim_fix")}
+    frozen = frozen_nets(outdir)
     reg = defaultdict(dict)   # pid -> {net: regular live median}
     for pid, net, preg in db.execute("SELECT product_id, network_id, p_reg FROM prod_now WHERE p_reg IS NOT NULL"):
         reg[pid][net] = preg
@@ -164,8 +166,8 @@ def step_promo(db, outdir, attr):
         if a.get("pack_ambiguous"):
             cnt["ambiguous"] += 1
             continue
-        others = [v for n2, v in reg[pid].items() if n2 != net]
-        cheapest = None if not others else int(price <= min(others))
+        others = [v for n2, v in reg[pid].items() if n2 != net and nname(n2) not in frozen]
+        cheapest = None if not others or nname(net) in frozen else int(price <= min(others))   # a frozen network never gets "cel mai mic preț"
         u = unit_of(a)
         depth = 1 - price / base
         nm, cid = names.get(pid, (None, None))
@@ -213,6 +215,7 @@ def load_products(db, attr):
 
 
 def step_explorer(db, outdir, attr):
+    frozen = frozen_nets(outdir)
     P, nm = load_products(db, attr)
     real = set(r[0] for r in db.execute("SELECT product_id FROM promo_cand WHERE price <= 0.9 * base AND hist_ok = 1"))
     shards = defaultdict(list)
@@ -220,9 +223,10 @@ def step_explorer(db, outdir, attr):
         a = attr.get(pid, {})
         u = unit_of(a)
         regs = [v[2] for v in p["nets"].values() if v[2] is not None]
+        regs_live = [v[2] for n, v in p["nets"].items() if v[2] is not None and n not in frozen]   # price gap: without a frozen network
         price = median(regs) if regs else median([v[3] for v in p["nets"].values()])
         mask = sum(1 << NETS_ORDER.index(n) for n in p["nets"] if n in NETS_ORDER)
-        gap = round(100 * (max(regs) / min(regs) - 1)) if len(regs) >= 2 and not a.get("pack_ambiguous") else None
+        gap = round(100 * (max(regs_live) / min(regs_live) - 1)) if len(regs_live) >= 2 and not a.get("pack_ambiguous") else None
         fl = (1 if a.get("private_label") else 0) | (2 if pid in real else 0) | (4 if a.get("pack_ambiguous") else 0)
         shards[p["top"]].append([pid, p["name"], a.get("brand"), fl, r2(price), r2(price / u[0]) if u else None, u[1] if u else None,
                                  round(u[0], 3) if u else None, len(p["nets"]), sum(v[0] for v in p["nets"].values()), mask, gap, clabel(p["cid"])])
