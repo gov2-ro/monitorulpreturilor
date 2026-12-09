@@ -45,6 +45,7 @@ Scope: products with the same `product_id` are the same item. The tool does not 
 - Zombie promos: a promo price that no fetch changed for months stays in `prices_current`. The 60-day promo rule removes them from `net_day`; `postings` keeps them.
 - Category names repeat; duplicates show "Name (Parent #id)".
 - Basket items without any price in the data get weight 0 (small samples only).
+- Basket item table (2026-12-10): `build_baskets` also writes `items` for each basket in `cost.json`: label, `qty_per_week`, `common` (in the common set of the ranking), and for each ranked network `[price, product id]` of the cheapest substitute in the latest week (same carry-forward as `item_price`). `cost.html` shows them as a table; the last row is `cost_week`, the sum of `qty_per_week × price` over the common items (checked in `--debug`, ± 0.01). Monthly cost = weekly × 52/12, computed in the page. The baskets hold pantry products only.
 
 ## Level 2: products, geography, availability
 Code: `analytics/build_geo.py` (→ `data/analytics-geo.db`), `analytics/build_json_l2.py` (→ `produse.json`, `search-*.json`, `p/<id>.json`, `geografie.json`, `disponibilitate.json`, `judete.geojson`). Brief: `docs/briefs/2026-12-06-analytics-level2.md`. Findings: `docs/analytics-level2-findings.md`.
@@ -69,6 +70,7 @@ Order: `build_panel.py` → `build_json.py` → `build_geo.py --db SRC --scan --
 - Live store prices: postings live on the last day, regular, rule A (0.3–3.0 × the cross-network median of the last week). Stores with the same network and price are grouped.
 - Promo episode: a promo posting after a regular posting in the same store; counted once per network, start day and price (so copies count once). Discount = 1 − promo price / previous regular price. "Below" = promo price below the lowest regular median of the other networks that week.
 - Savings list: mean of the last 4 weekly regular medians per network; products with ≥ 3 networks; gap = max − min.
+- Savings list cap and filters (2026-12-10): `build_savings` keeps up to 150 items per category (`SAVINGS_CAP`; was 15) and the 12 largest categories. It drops products with `products_attr.pack_ambiguous = 1` (read with one SELECT; no new pass). The page filters in the browser: "Cel mai ieftin la" (`lo[0]`) and "Diferență minimă" (`pct` ≥ 25, 50, 100 %). The headline sentence (`take`) stays on the unfiltered list. Method unchanged: mean of the last 4 weeks, ≥ 3 networks, rule B.
 - Search index: `search-<k>.json` shards (each < 300 KB); the page loads all shards and filters in the browser.
 
 ### Availability
@@ -111,6 +113,9 @@ Code: `analytics/build_l3.py` (`--scan` source `prices_current`; `--posts`; `--a
 - Category correction: `build_l3.py --categ` (local, 1 s) writes `products_attr.categ_fixed` and `categ_fix_rule`. Rules (`CATEG_RULES`): gum, wine, beer, chocolate bar, coffee, by a strong name signal. A product already in a plausible top category stays. The source category stays in `products_dim.categ_id`. Builders read `pdim_fix` (`scope.use_fixed_categ`). The variability page still uses the source category.
 - Order: level 2 builders, `build_l3.py --scan --posts --attr --categ`, `build_json.py` (reads `categ_fixed` when it exists), `build_geo.py --derive`, `build_json_l2.py`, `build_json_l3.py`.
 - Low n: a network cell with fewer than 10 products is grey with "date puține". It is out of headline sentences and "cel mai ieftin" claims (`LOW_N` in `app.js`).
+
+## Open data list (2026-12-10)
+- `metodologie.html`, section "Date deschise": one JS array `FILES` lists every public file of `site/data/` with its content and main fields. A new file is one new line. Licence line: CC BY 4.0 for the calculated data; source: monitorulpreturilor.info (ANPC / Consiliul Concurenței). The build date is `META.built_at`.
 
 ## Actualizare
 - One command: `analytics/update.sh [--go] [--geana] [--from STAGE] [--to STAGE] [--debug]`. It takes the new VPS rows to the full-history DB and rebuilds the site. It has 5 stages; it prints the time of each stage and the total.
