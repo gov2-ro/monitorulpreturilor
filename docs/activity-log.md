@@ -4,6 +4,11 @@
 
 ## General
 
+### 2026-12-10 — Upload and push (owner's yes)
+
+- **Done:** `scripts/deploy-analytics.sh --go`: release 20261210-0125-d45ffcafcb37 (22,717 files, 178 MB on disk; 2.0 MB sent, the rest hard links); `current` switched; the previous release 20261209-0109-57c86061bca9 is kept for rollback. `git push origin main` (ac02f9b..d45ffca). Live check: 5 pages in a browser, 0 console errors; `data/loc-index.json` and `data/loc/cluj.json` answer 200.
+- **Decided:** the data in this release is the rebuild of 2026-12-10 on the same source (last day 2026-12-05); no new VPS rows were merged.
+
 ### 2026-12-10 — Tab navigation, site name, overview page "Sinteză" (builder: Opus; review: Fable)
 
 - **Done:** owner request after the local preview. Header in two rows (was three): brand, section tabs and date; then the pages of the active section, joined to its tab. Site name "Prețuri în supermarketuri" in one constant (`SITE`, `app.js`). New first tab "Sinteză" = `index.html`: intro from `meta.json`, 9 conclusion cards with sparklines, then the "Pe scurt" charts. "Pe scurt" is no longer a separate page; "Prețuri" starts with "Evoluție". Headline helpers moved to `app.js` and shared with 7 detail pages. Licence line narrowed the same day (b4f2969): CC BY 4.0 for our calculations only.
