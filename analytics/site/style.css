@@ -1,5 +1,5 @@
 /* Eticheta de raft: ink on white, one yellow tag, hatch = weaker data. */
-:root{
+:root{--card-mix:25%;--card:color-mix(in srgb,var(--surface) var(--card-mix),var(--page));
   --page:#f3f5f7;--surface:#fff;--ink:#14202b;--ink-2:#55616e;--line:#dde2e7;--axis:#b4bcc5;
   --tag:#ffd60a;--muted-series:#c3cad2;--b2b:#8a929b;--up:#b3261e;--down:#1a6e3c;
   --n-auchan:#006a9e;--n-carrefour:#857505;--n-cora:#0f9b89;--n-kaufland:#5730b1;--n-lidl:#d77e49;
@@ -41,7 +41,7 @@ h1,h2,h3,h4,p{margin:0}
 /* header, nav, footer */
 /* Tabs: row 1 (surface) holds the brand, the section tabs and the date. The active tab takes the page colour and
    opens into row 2 (page colour), which holds the pages of the section. Without row 2 the tab opens into the page. */
-header.top{background:var(--surface)}
+header.top{background:var(--card)}
 .top .bar1{border-bottom:1px solid var(--line)}
 .top .l1{display:flex;align-items:flex-end;gap:8px 28px;min-height:52px}
 .top .id{display:flex;align-items:center;gap:8px;align-self:center;white-space:nowrap}
@@ -91,7 +91,7 @@ section>*+*{margin-top:16px}
 .hatch{background-image:repeating-linear-gradient(135deg,var(--axis) 0 1px,transparent 1px 6px)}
 
 /* callout */
-.callout{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:12px 16px 12px 30px;position:relative;max-width:68ch;font-size:var(--t-small,14px);line-height:1.45}
+.callout{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:12px 16px 12px 30px;position:relative;max-width:68ch;font-size:var(--t-small,14px);line-height:1.45}
 .callout::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;border-right:1px solid var(--line);
   background-image:repeating-linear-gradient(135deg,var(--axis) 0 1px,transparent 1px 6px)}
 .callout b{font-weight:600}
@@ -100,7 +100,7 @@ section>*+*{margin-top:16px}
 /* KPI tiles */
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 @media (max-width:899px){.kpis{grid-template-columns:repeat(2,1fr)}}
-.kpi{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:16px}
 .kpi .k{font-size:14px;line-height:1.3;color:var(--ink-2)}
 .kpi .v{font:600 var(--t-kpi)/1 var(--f-data);margin:8px 0;white-space:nowrap}
 .kpi .v small{font-size:.55em;vertical-align:top;line-height:1.2;margin-left:1px;display:inline-block}
@@ -109,7 +109,7 @@ section>*+*{margin-top:16px}
 .kpi .c{font-size:13px;line-height:1.35;color:var(--ink-2)}
 
 /* chart card */
-figure.cc{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:16px}
+figure.cc{margin:0;background:var(--card);border:1px solid var(--line);border-radius:3px;padding:16px}
 .cc>h3{font-size:var(--t-h3);line-height:1.3;font-weight:600}
 .cc .take{font-size:14px;line-height:1.45;margin-top:4px;max-width:68ch}
 .cc .ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px}
@@ -129,7 +129,7 @@ label.sel select{min-width:0;max-width:100%;flex:1}
 select,button.btn{font:500 14px var(--f-data);color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:3px;padding:6px 10px;min-height:36px}
 button.btn{cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink);font:500 13px var(--f-data);cursor:pointer;position:relative}
+.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);font:500 13px var(--f-data);cursor:pointer;position:relative}
 .chip::after{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
 .chip i{width:10px;height:10px;display:inline-block;flex:none}
 .chip[aria-pressed="true"]{border:2px solid var(--ink);padding:0 9px}
@@ -142,7 +142,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font:500 14px/1.3 var
 th{font:600 13px/1.3 var(--f-text);color:var(--ink-2);text-align:left;padding:8px;border-bottom:2px solid var(--ink);white-space:nowrap;vertical-align:bottom}
 td{padding:8px;border-bottom:1px solid var(--line);height:36px;vertical-align:middle}
 th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
-th:first-child,td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+th:first-child,td:first-child{position:sticky;left:0;background:var(--card);z-index:1}
 td small{display:block;color:var(--ink-2);font-size:13px}
 td.hc{background-image:repeating-linear-gradient(135deg,var(--axis) 0 1px,transparent 1px 6px);background-size:8px 100%;background-repeat:no-repeat}
 td.hc span{display:inline-block;margin-left:10px}
@@ -189,12 +189,12 @@ dl.def dd.ex{color:var(--ink-2);font-size:14px}
 label.sel.search{flex:1;min-width:0}
 input[type=search]{font:500 16px var(--f-text);color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:3px;padding:8px 12px;min-height:44px;width:100%;max-width:520px}
 td a{text-decoration-color:var(--axis)}
-.map path{stroke:var(--surface);stroke-width:1}
+.map path{stroke:var(--card);stroke-width:1}
 .legend-row{display:flex;flex-wrap:wrap;gap:8px 16px;font:500 13px var(--f-data);color:var(--ink-2);margin-top:8px;align-items:center}
 .legend-row i{display:inline-block;width:28px;height:10px;vertical-align:middle;margin-right:6px}
 
 /* level 3 */
-.databox dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:16px;font-size:14px}
+.databox dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;background:var(--card);border:1px solid var(--line);border-radius:3px;padding:16px;font-size:14px}
 .databox dt{font-weight:600;color:var(--ink-2)}
 .databox dd{margin:0;max-width:68ch}
 .databox ul{margin:0;padding-left:18px}
