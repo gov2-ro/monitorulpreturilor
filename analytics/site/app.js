@@ -488,6 +488,11 @@ export const promoTotal = (P) => Object.values(P.networks).reduce((a, x) => a + 
 export const storeSpread = (m) => liveFirst([...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10));   // magazine.json: largest share of products > 10 % apart first
 export const ownLabel = (M) => liveFirst(Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v), (x) => x.n);   // marci.json: own-label share per network
 export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
+// food total of cost.json: official food change (Eurostat HICP CP01) between the same months as ours; both numbers, no verdict.
+// Eurostat lags one month, so "official.to" is one month before the last week of the index.
+export const foodCompare = (I) => { const o = I.q.official; if (!o) return "";
+  const m = (z) => mon(date(z + "-01"));
+  return `Alimente, Eurostat (IAPC), ${m(o.from)}–${m(o.to)}: ${fmt.sg(o.change)}. Produse din supermarket, ${m(o.from)}–${m(o.to)}: ${fmt.sg(I.q.ours_same)}; ${m(o.from)}–${mon(date(I.last))}: ${fmt.sg(I.change)}.`; };
 // cost.json baskets: ranked networks, cheapest first; a frozen network is never the cheapest or the dearest. Same sentence on cost.html and on the overview.
 export function basketEnds(b) {
   const r = live(b.per_network_latest, (z) => z.network).filter((z) => z.cost_week != null).sort((p, q) => p.cost_week - q.cost_week);

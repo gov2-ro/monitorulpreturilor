@@ -6,14 +6,14 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, esc, applySel, lin, niceTicks, netColor, NETS, live, dom100, gapSpans, gapText, period, rng, idxInfo, basketEnds, showTip, hideTip, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, esc, applySel, lin, niceTicks, netColor, NETS, live, dom100, gapSpans, gapText, period, rng, idxInfo, basketEnds, foodCompare, showTip, hideTip, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 try {
   const c = await get("cost"), I = idxInfo(c), gaps = gapSpans(c);
   const dir = I.change >= 0 ? "crescut" : "scăzut";
-  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`));
+  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`, foodCompare(I)));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
 

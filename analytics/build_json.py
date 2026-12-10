@@ -351,7 +351,8 @@ def build_cost(db, meta):
     for coicop, period, idx in db.execute("SELECT coicop, period, index_value FROM official_cpi WHERE source='HICP' AND index_value IS NOT NULL"):
         cpi[coicop][period] = idx
     base_week = day_str(weeks[i0])
-    for q, g in zip([x for x in series if x["kind"] == "group"], GROUPS):
+    # "all" gets the food total (CP01): the headline next to the all-items annual rate that readers know (our scope is food only)
+    for q, g in [(series[0], (None, None, None, "CP01"))] + list(zip([x for x in series if x["kind"] == "group"], GROUPS)):
         q["coicop"] = g[3]
         if not g[3] or not cpi.get(g[3]):
             continue

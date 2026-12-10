@@ -7,7 +7,7 @@
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
 import { h, s, SITE, META, fmt, dmy, date, get, boot, fail, opener, kpi, section, chartCard, table, lineChart, dotPlot, gapSpans, sparkline, mon, period, rng, esc, idxInfo, levelRows, levelDomain, levelEnds, lin,
-  changeEvery, live, promoTotal, storeSpread, ownLabel, basketEnds, townTop, TOWN, dataBox } from "./app.js";
+  changeEvery, live, promoTotal, storeSpread, ownLabel, basketEnds, foodCompare, townTop, TOWN, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const de = (n) => (n % 100 === 0 || n % 100 >= 20 ? " de " : " ");   // Romanian: "20 de magazine", "9 rețele"
@@ -48,7 +48,7 @@ try {
   // 2. conclusions
   const sp = (v, label, fv, w = 300, ht = 44) => sparkline(v, w, ht, { label, end: fv, hatch: true });
   const cards = [
-    safe(() => I.q.low?.[I.iL] ? null : card("Evoluția prețurilor", fmt.sg(I.change), `Prețurile obișnuite, ${period(I.first, I.last)}.`,
+    safe(() => I.q.low?.[I.iL] ? null : card("Evoluția prețurilor", fmt.sg(I.change), `Prețurile obișnuite, ${period(I.first, I.last)}. ${foodCompare(I)}`,
       sp(I.q.v, `Indicele de preț: ${fmt.d(I.q.v[I.iF])} în ${dmy(I.first)}, ${fmt.d(I.last_v)} în ${dmy(I.last)}`, (v) => fmt.d(v)), [["cost.html", "Vezi evoluția"]])),
     safe(() => { const g = GR.filter((x) => x.q.kind === "group" && !x.low && x.n >= cost.low_n.sub); if (g.length < 2) return null;
       const top = g[0], minR = fmt.sg(g.at(-1).ch), bot = g.filter((x) => fmt.sg(x.ch) === minR);
