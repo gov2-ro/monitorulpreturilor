@@ -490,9 +490,13 @@ export const ownLabel = (M) => liveFirst(Object.entries(M.pl_share).map(([n, [a,
 export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
 // food total of cost.json: official food change (Eurostat HICP CP01) between the same months as ours; both numbers, no verdict.
 // Eurostat lags one month, so "official.to" is one month before the last week of the index.
-export const foodCompare = (I) => { const o = I.q.official; if (!o) return "";
+// cost: when given, one more sentence says where the gap comes from (fruit and vegetables), only if both groups fell more at Eurostat than in our data. short: no numbers (overview card).
+export const foodCompare = (I, cost, short) => { const o = I.q.official; if (!o) return "";
+  const fv = cost ? ["g_fructe", "g_legume"].map((id) => cost.series.find((q) => q.id === id)).filter((q) => q?.official && q.ours_same != null && q.official.change < q.ours_same) : [];
+  const why = fv.length < 2 || !(o.change < I.q.ours_same) ? "" : short ? " Diferența vine mai ales din fructe și legume."
+    : ` Diferența vine mai ales din ${fv.map((q) => `${q.name.toLowerCase()} (Eurostat ${fmt.sg(q.official.change)}, la noi ${fmt.sg(q.ours_same)})`).join(" și ")}.`;
   const m = (z) => mon(date(z + "-01"));
-  return `Alimente, Eurostat (IAPC), ${m(o.from)}–${m(o.to)}: ${fmt.sg(o.change)}. Produse din supermarket, ${m(o.from)}–${m(o.to)}: ${fmt.sg(I.q.ours_same)}; ${m(o.from)}–${mon(date(I.last))}: ${fmt.sg(I.change)}.`; };
+  return `Alimente, Eurostat (IAPC), ${m(o.from)}–${m(o.to)}: ${fmt.sg(o.change)}. Produse din supermarket, ${m(o.from)}–${m(o.to)}: ${fmt.sg(I.q.ours_same)}; ${m(o.from)}–${mon(date(I.last))}: ${fmt.sg(I.change)}.${why}`; };
 // cost.json baskets: ranked networks, cheapest first; a frozen network is never the cheapest or the dearest. Same sentence on cost.html and on the overview.
 export function basketEnds(b) {
   const r = live(b.per_network_latest, (z) => z.network).filter((z) => z.cost_week != null).sort((p, q) => p.cost_week - q.cost_week);

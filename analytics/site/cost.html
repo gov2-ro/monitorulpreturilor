@@ -13,7 +13,7 @@ const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, t
 try {
   const c = await get("cost"), I = idxInfo(c), gaps = gapSpans(c);
   const dir = I.change >= 0 ? "crescut" : "scăzut";
-  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`, foodCompare(I)));
+  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`, foodCompare(I, c)));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
 
