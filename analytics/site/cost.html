@@ -58,7 +58,7 @@ try {
   const cp = (k) => Object.fromEntries((c.hicp[k] || []).map((r) => [r.period, r.mom]));
   const h1 = cp("CP01"), h0 = cp("CP00");
   const rows = ms.slice(1).map((m, i) => ({ m, chain: cm[m] && cm[ms[i]] ? (cm[m] / cm[ms[i]] - 1) * 100 : null, cp01: h1[m] ?? null, cp00: h0[m] ?? null,
-    fixed: fx.months.indexOf(m) > 0 && fx.months[fx.months.indexOf(m) - 1] === ms[i] ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
+    fixed: fx.months.indexOf(m) > 0 && fx.months[fx.months.indexOf(m) - 1] === ms[i] && fx.index[fx.months.indexOf(m)] != null && fx.index[fx.months.indexOf(m) - 1] != null ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
   const lastBoth = [...rows].reverse().find((r) => r.cp01 != null && r.chain != null);
   const legend = h("div", { class: "chips" }, [h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--ink)" }), "Indicele nostru"]), h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--b2b)" }), "IAPC alimente"])]);
   chartCard(e, { title: "Variația lunară, în %", controls: [legend],

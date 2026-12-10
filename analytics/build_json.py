@@ -373,11 +373,17 @@ def build_cost(db, meta):
         cnt_m[m] += 1
     mx = max(cnt_m.values())
     months = sorted(m for m, c in cnt_m.items() if c >= 0.10 * mx)
-    fixed = [v for v in mon.values() if all(m in v for m in months)]
+    # fresh months only: every Monday state of the month is fresh. A month inside the gap (carried prices) is None;
+    # the panel and the base (100 = first fresh month) use the fresh months only.
+    wk_m = defaultdict(list)
+    for d, f in zip(weeks, fresh):
+        wk_m[month_of(d)].append(f)
+    fm = [m for m in months if wk_m.get(m) and all(wk_m[m])]
+    fixed = [v for v in mon.values() if all(m in v for m in fm)]
     fixed_idx = []
-    if months and fixed:
+    if fm and fixed:
         for m in months:
-            fixed_idx.append(round(100 * math.exp(sum(math.log(v[m] / v[months[0]]) for v in fixed) / len(fixed)), 1))
+            fixed_idx.append(round(100 * math.exp(sum(math.log(v[m] / v[fm[0]]) for v in fixed) / len(fixed)), 1) if m in fm else None)
     # monthly index from the weekly chain (mean of weekly values per month)
     chain_m = defaultdict(list)
     for d, v in zip(weeks, series[0]["v"]):
@@ -892,6 +898,8 @@ def sanity(series, months, fixed_idx, cost, retele_latest, cls, outdir):
         lines.append(f"MoM {b}: ours(chain)={100 * (cm[b] / cm[a] - 1):+.2f}%  HICP CP01={h.get(b)}  CP00={h0.get(b)}")
     if months and fixed_idx:
         for a, b, x, y in zip(months, months[1:], fixed_idx, fixed_idx[1:]):
+            if x is None or y is None:
+                continue
             lines.append(f"MoM fixed-panel {b}: {100 * (y / x - 1):+.2f}%")
     txt = "\n".join(lines)
     log.info("SANITY\n%s", txt)
