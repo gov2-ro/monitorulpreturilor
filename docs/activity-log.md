@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-11 — Upload and push of both builds (owner's yes)
+
+- **Done:** `main` fast-forwarded to `night/2026-12-10` (0e7392b) and pushed. Upload: release `20261211-0031-0e7392b54d29` is current; `20261210-0125-d45ffcafcb37` kept for rollback. It holds the second build (landing note, frozen-network rule, `locatii.html`) and the night bundle, with the sentence about fruit and vegetables beside the official food rate (proposed by Zeus; fruit Eurostat -13.4 % / ours -2.2 %, vegetables -12.6 % / -2.6 %).
+- **Measured:** live, 7 pages at 1280 px: 0 console errors. Rebuild on main: basket check 33 of 33; gate 22,720 files, 176 MB.
+- **Hard:** the deploy gate failed after the branch switch (builder file times newer than `meta.json`); I rebuilt the data and did not bypass the gate. The dry run still printed "fork: retry" twice; the real upload passed.
+- **Decided:** rebuild, not `touch meta.json` (cost: 12 minutes; gain: the gate keeps its meaning).
+
 ### 2026-12-10 — Night bundle; upload blocked by the host (builder: Sonnet; review: Fable)
 
 - **Done:** `main` pushed at 9b3d439 (owner's yes). Night work on the local branch `night/2026-12-10`: notes route keeps `uat=`; `write_search` writes the new shards before it deletes stale ones; basket card on the overview (shared `basketEnds`); overview link to `locatii.html`; official food change beside our headline (`foodCompare`); monthly fixed panel on fresh months only. Morning page: `docs/morning-2026-12-10.md`.
