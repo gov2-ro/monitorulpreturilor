@@ -4,6 +4,13 @@
 
 ## General
 
+### 2026-12-10 — Night bundle; upload blocked by the host (builder: Sonnet; review: Fable)
+
+- **Done:** `main` pushed at 9b3d439 (owner's yes). Night work on the local branch `night/2026-12-10`: notes route keeps `uat=`; `write_search` writes the new shards before it deletes stale ones; basket card on the overview (shared `basketEnds`); overview link to `locatii.html`; official food change beside our headline (`foodCompare`); monthly fixed panel on fresh months only. Morning page: `docs/morning-2026-12-10.md`.
+- **Measured:** Eurostat CP01 May-Oct 2026 -1.4 %; ours May-Oct +0.9 %, May-Nov +1.1 %. Fixed panel before [100.0, 100.2, 100.3, 100.3, 100.4, 100.4, 100.7, 100.8], now [null, 100.0, null x4, 100.5, 100.6], items 57,529 -> 62,266. Basket check 33 of 33; 7 search shards; 17 pages at 1280 and 390 px, 0 console errors, 0 sideways scroll. Source probe 03:20: HTTP 200, 90 KB (the outage of 2026-11-06 is over). Cora points: nearest Carrefour hypermarket 1.1-4.9 km (Bacau 41 km), so no double count.
+- **Hard:** the upload failed 5 times in 30 minutes: "bash: fork: retry: Resource temporarily unavailable" on the first remote command (process limit of the DreamHost account). Nothing changed on the server; I stopped the retries. My brief named a wrong hash form (`#net=`); the chips write `#r=<slug>`.
+- **Decided:** a month is fresh only when every Monday in it is fresh (cost: June is null with two fresh weeks). The official food change reuses the `official` / `ours_same` fields on the "all" series (cost: the "Toate" row of the group table shows the food total). Night commits stay on a local branch, so that `main` equals origin until the owner says yes.
+
 ### 2026-12-10 — Landing note, frozen-network rule, store-location research and page (builders: Sonnet, Opus; review: Fable)
 
 - **Done:** owner request after the first upload. (1) Note beside the landing intro: experimental prototype, daily collection, Cora. (2) One rule for the frozen network on 13 pages and in the builders (baskets, geography, localities, products, promotions, verdict, explorer). (3) Research `docs/analytics-location-findings.md` (Opus; INS county wage and unemployment 2024 through the gov2.ro MCP server, kept in `config/ins_county_2024.json`). (4) Page `locatii.html` "Unde sunt magazinele": SVG dot map, București inset, six cards; `build_locations` in `build_json_l2.py`; `CORE_ASSETS` environment variable for the core-assets path. All merged to local main; full rebuild in the main checkout.
