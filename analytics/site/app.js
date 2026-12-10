@@ -488,6 +488,11 @@ export const promoTotal = (P) => Object.values(P.networks).reduce((a, x) => a + 
 export const storeSpread = (m) => liveFirst([...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10));   // magazine.json: largest share of products > 10 % apart first
 export const ownLabel = (M) => liveFirst(Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v), (x) => x.n);   // marci.json: own-label share per network
 export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
+// cost.json baskets: ranked networks, cheapest first; a frozen network is never the cheapest or the dearest. Same sentence on cost.html and on the overview.
+export function basketEnds(b) {
+  const r = live(b.per_network_latest, (z) => z.network).filter((z) => z.cost_week != null).sort((p, q) => p.cost_week - q.cost_week);
+  return { lo: r[0], hi: r.at(-1), text: (name) => `${name ? name + ": c" : "C"}el mai ieftin la ${r[0].network} (${fmt.d(r[0].cost_week, 1)} lei pe săptămână), cel mai scump la ${r.at(-1).network} (${fmt.d(r.at(-1).cost_week, 1)} lei).` };
+}
 export const TOWN = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
 // geografie.json: strongest town-size effect among networks without copied prices (bucket with >= 30 stores)
 export function townTop(G) {
