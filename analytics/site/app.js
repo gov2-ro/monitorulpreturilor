@@ -548,9 +548,9 @@ export function dataBox(extra = {}) {
 // Loaded from jsDelivr at the major alias @1 (owner, 2026-12-09): each 1.x release arrives with no site change.
 // A new major needs a change of PINZ_VERSION here. Never @latest.
 // data-site and data-root are part of each stored note's id: a change orphans the notes of every visitor.
-// routeKey keeps only "id" from the hash (produs.html#id=N is one page per product); other hash keys are view state.
+// routeKey keeps only "id" and "uat" from the hash (produs.html#id=N is one page per product, localitate.html#uat=N one page per locality); other hash keys (r=, the network filter) are view state.
 const PINZ_VERSION = "1";
-window.PinzConfig = { routeKey: (u) => { const m = /[#&]id=(\d+)/.exec(u.hash); return m ? "id=" + m[1] : ""; } };
+window.PinzConfig = { routeKey: (u) => { const m = /[#&](id|uat)=(\d+)/.exec(u.hash); return m ? m[1] + "=" + m[2] : ""; } };
 {
   const pz = Object.assign(document.createElement("script"), { src: `https://cdn.jsdelivr.net/gh/pax/pinz@${PINZ_VERSION}/dist/pinz.js`, defer: true });
   Object.assign(pz.dataset, { site: "preturi", root: "main", email: "cancelarie@gov2.ro" });
