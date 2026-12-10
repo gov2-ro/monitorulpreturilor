@@ -249,10 +249,11 @@ def write_search(outdir, P):
         if max(sz) < MAX_FILE or k > 40:
             break
         k += 1
-    for f in glob.glob(os.path.join(outdir, "search-*.json")):   # stale shards of a former run would be read twice by build_json_l3
-        os.remove(f)
-    for i, p in enumerate(parts):
+    for i, p in enumerate(parts):   # write the new shards first: a failed run must not leave the site with no search index
         write(outdir, f"search-{i}.json", p)
+    for f in glob.glob(os.path.join(outdir, "search-*.json")):   # then drop stale shards of a former run (build_json_l3 would read them twice)
+        if int(os.path.basename(f)[7:-5]) >= len(parts):
+            os.remove(f)
     log.info("search index: %d products in %d shards (max %.0f KB)", len(s), len(parts), max(sz) / 1024)
     return len(parts)
 

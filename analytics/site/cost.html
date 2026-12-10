@@ -6,14 +6,14 @@
 <link rel="stylesheet" href="style.css"></head>
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
-import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, esc, applySel, lin, niceTicks, netColor, NETS, live, dom100, gapSpans, gapText, period, rng, idxInfo, showTip, hideTip, dataBox } from "./app.js";
+import { h, s, fmt, dmy, date, mon, monLong, get, boot, fail, opener, callout, section, chartCard, table, lineChart, smallMultiples, dotPlot, select, chipRow, esc, applySel, lin, niceTicks, netColor, NETS, live, dom100, gapSpans, gapText, period, rng, idxInfo, basketEnds, foodCompare, showTip, hideTip, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const txt = (x, y, t, cls = "", a = {}) => s("text", { x, y, class: cls, ...a, text: t });
 try {
   const c = await get("cost"), I = idxInfo(c), gaps = gapSpans(c);
   const dir = I.change >= 0 ? "crescut" : "scăzut";
-  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`));
+  main.append(opener(`Din ${monLong(date(I.first))} ${I.first.slice(0, 4)}, prețurile obișnuite au ${dir} cu <mark>${fmt.pct(Math.abs(I.change))}</mark>.`, foodCompare(I)));
   main.append(chipRow());
   const sec = (t) => { const e = section(t); main.append(e); return e; };
 
@@ -58,7 +58,7 @@ try {
   const cp = (k) => Object.fromEntries((c.hicp[k] || []).map((r) => [r.period, r.mom]));
   const h1 = cp("CP01"), h0 = cp("CP00");
   const rows = ms.slice(1).map((m, i) => ({ m, chain: cm[m] && cm[ms[i]] ? (cm[m] / cm[ms[i]] - 1) * 100 : null, cp01: h1[m] ?? null, cp00: h0[m] ?? null,
-    fixed: fx.months.indexOf(m) > 0 && fx.months[fx.months.indexOf(m) - 1] === ms[i] ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
+    fixed: fx.months.indexOf(m) > 0 && fx.months[fx.months.indexOf(m) - 1] === ms[i] && fx.index[fx.months.indexOf(m)] != null && fx.index[fx.months.indexOf(m) - 1] != null ? (fx.index[fx.months.indexOf(m)] / fx.index[fx.months.indexOf(m) - 1] - 1) * 100 : null }));
   const lastBoth = [...rows].reverse().find((r) => r.cp01 != null && r.chain != null);
   const legend = h("div", { class: "chips" }, [h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--ink)" }), "Indicele nostru"]), h("span", { class: "chip", style: "cursor:default" }, [h("i", { style: "background:var(--b2b)" }), "IAPC alimente"])]);
   chartCard(e, { title: "Variația lunară, în %", controls: [legend],
@@ -115,8 +115,8 @@ try {
       host.append(h("h4", { style: "margin:24px 0 8px;font:600 14px/1.3 var(--f-data)", text: "Articolele coșului, prețul obișnuit pe rețea" }), itemTable(b));
     },
     tableNode: table(B.flatMap((b) => b.per_network_latest.map((r) => ({ b: b.name, ...r }))), [["Coș", (r) => r.b], ["Rețea", (r) => r.network], ["Cost pe săptămână (lei)", (r) => fmt.d(r.cost_week, 2), "n"], ["Cost pe lună (lei)", (r) => fmt.d(r.cost_week * MONTH, 2), "n"], ["Articole comune", (r) => `${r.items_common} din ${r.items_total}`, "n"], ["Articole găsite", (r) => `${r.items_found} din ${r.items_total}`, "n"]], { limit: 15 }) });
-  const bNote = () => { const b = bk(), r = b.per_network_latest.filter((z) => z.cost_week != null && !z.frozen).sort((p, q) => p.cost_week - q.cost_week);
-    bc.setTake(`${b.name}: cel mai ieftin la ${r[0].network} (${fmt.d(r[0].cost_week, 1)} lei pe săptămână), cel mai scump la ${r.at(-1).network} (${fmt.d(r.at(-1).cost_week, 1)} lei).`);
+  const bNote = () => { const b = bk();
+    bc.setTake(basketEnds(b).text(b.name));
     bc.setFoot(`Rețelele sunt comparate pe ${b.common_items} din ${b.items_total} articole, cele pe care le au toate rețelele clasate · săptămâna ${dmy(b.as_of)}` + (b.unranked.length ? ` · neclasate (prea puține articole): ${b.unranked.map((u) => `${u.network} (${u.items_found})`).join(", ")}` : "") +
       ` · cel mai ieftin preț mediu de rețea pe articol, doar săptămâni cu toate articolele; salturi de peste 15 % între săptămâni: ${jumps}. Coșurile conțin doar produse de cămară, nu cumpărăturile complete. Costul pe lună este costul pe săptămână × 52/12. Tabelul: preț obișnuit, cel mai mic de pe rând îngroșat; rândurile gri nu intră în total (lipsesc la o rețea).`); };
   bSel.onchange = () => { bNote(); bc.redraw(); }; bNote();

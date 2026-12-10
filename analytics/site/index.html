@@ -7,7 +7,7 @@
 <body><header class="top"></header><main></main><footer id="foot"></footer>
 <script type="module">
 import { h, s, SITE, META, fmt, dmy, date, get, boot, fail, opener, kpi, section, chartCard, table, lineChart, dotPlot, gapSpans, sparkline, mon, period, rng, esc, idxInfo, levelRows, levelDomain, levelEnds, lin,
-  changeEvery, live, promoTotal, storeSpread, ownLabel, availShares, townTop, TOWN, dataBox } from "./app.js";
+  changeEvery, live, promoTotal, storeSpread, ownLabel, basketEnds, foodCompare, townTop, TOWN, dataBox } from "./app.js";
 await boot();
 const main = document.querySelector("main");
 const de = (n) => (n % 100 === 0 || n % 100 >= 20 ? " de " : " ");   // Romanian: "20 de magazine", "9 rețele"
@@ -29,7 +29,7 @@ function levelStrip(rows, lo, hi) {
   return svg;
 }
 try {
-  const names = ["cost", "retele", "promotii", "variabilitate", "magazine", "geografie", "disponibilitate", "marci"];
+  const names = ["cost", "retele", "promotii", "variabilitate", "magazine", "geografie", "marci"];
   const D = Object.fromEntries((await Promise.allSettled(names.map(get))).map((r, i) => [names[i], r.status === "fulfilled" ? r.value : null]));
   const cost = D.cost, ret = D.retele;
   if (!cost || !ret) throw new Error("cost.json sau retele.json lipsește");
@@ -48,7 +48,7 @@ try {
   // 2. conclusions
   const sp = (v, label, fv, w = 300, ht = 44) => sparkline(v, w, ht, { label, end: fv, hatch: true });
   const cards = [
-    safe(() => I.q.low?.[I.iL] ? null : card("Evoluția prețurilor", fmt.sg(I.change), `Prețurile obișnuite, ${period(I.first, I.last)}.`,
+    safe(() => I.q.low?.[I.iL] ? null : card("Evoluția prețurilor", fmt.sg(I.change), `Prețurile obișnuite, ${period(I.first, I.last)}. ${foodCompare(I)}`,
       sp(I.q.v, `Indicele de preț: ${fmt.d(I.q.v[I.iF])} în ${dmy(I.first)}, ${fmt.d(I.last_v)} în ${dmy(I.last)}`, (v) => fmt.d(v)), [["cost.html", "Vezi evoluția"]])),
     safe(() => { const g = GR.filter((x) => x.q.kind === "group" && !x.low && x.n >= cost.low_n.sub); if (g.length < 2) return null;
       const top = g[0], minR = fmt.sg(g.at(-1).ch), bot = g.filter((x) => fmt.sg(x.ch) === minR);
@@ -59,8 +59,10 @@ try {
       return card("Promoții reale", fmt.n(promoTotal(P)), `Produse cu cel puțin 10 % sub prețul obișnuit. Cele mai multe: ${top[0]} (${fmt.n(top[1][0])}).`, null, [["promotii.html", "Vezi promoțiile"]]); }),
     safe(() => { const N = changeEvery(D.variabilitate); return card("Schimbări de preț", `${N} ${N === 1 ? "lună" : "luni"}`, "Intervalul mediu dintre două schimbări ale prețului, la același produs și magazin.", null, [["variabilitate.html", "Vezi schimbările"]]); }),
     safe(() => { const t = storeSpread(D.magazine)[0]; return card("Magazinele aceleiași rețele", fmt.sh(t.share_gt_10), `Din produsele ${t.name} diferă cu peste 10 % între magazine.`, null, [["magazine.html", "Vezi magazinele"]]); }),
-    safe(() => { const t = townTop(D.geografie); return t && card("Mărimea localității", fmt.sg(t.v - 100), `${t.n}, în ${TOWN[t.b]}, față de mediana rețelei.`, null, [["geografie.html", "Vezi geografia"], ["localitate.html", "Localitatea mea"]]); }),
-    safe(() => card("Disponibilitate", fmt.sh(availShares(D.disponibilitate).one), "Dintre produse apar într-o singură rețea.", null, [["disponibilitate.html", "Vezi disponibilitatea"]])),
+    safe(() => { const t = townTop(D.geografie); return t && card("Mărimea localității", fmt.sg(t.v - 100), `${t.n}, în ${TOWN[t.b]}, față de mediana rețelei.`, null, [["geografie.html", "Vezi geografia"], ["locatii.html", "Unde sunt magazinele"], ["localitate.html", "Localitatea mea"]]); }),
+    safe(() => { const b = cost.baskets.find((z) => z.id === "camara"), e = basketEnds(b), v = b.series.map((r) => r[1]);
+      return card(b.name, `${fmt.d(e.lo.cost_week, 1)} lei`, `Pe săptămână, la ${e.lo.network}, cea mai ieftină rețea (${b.common_items} din ${b.items_total} articole comune); la ${e.hi.network}, ${fmt.d(e.hi.cost_week, 1)} lei. Linia: cel mai mic preț pe articol.`,
+        sp(v, `Costul coșului, cel mai mic preț pe articol: ${fmt.d(v[0], 1)} lei în ${dmy(b.series[0][0])}, ${fmt.d(v.at(-1), 1)} lei în ${dmy(b.series.at(-1)[0])}`, (z) => fmt.d(z, 1)), [["cost.html", "Vezi coșurile"]]); }),
     safe(() => { const t = ownLabel(D.marci)[0]; return card("Marca proprie", fmt.sh(t.v), `Din produsele ${t.n} sunt marcă proprie.`, null, [["marci.html", "Vezi mărcile"]]); }),
   ].filter(Boolean);
   main.append(section("Concluzii", h("div", { class: "ovg" }, cards)));

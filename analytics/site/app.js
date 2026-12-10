@@ -488,6 +488,16 @@ export const promoTotal = (P) => Object.values(P.networks).reduce((a, x) => a + 
 export const storeSpread = (m) => liveFirst([...m.classification].sort((a, b) => b.share_gt_10 - a.share_gt_10));   // magazine.json: largest share of products > 10 % apart first
 export const ownLabel = (M) => liveFirst(Object.entries(M.pl_share).map(([n, [a, b]]) => ({ n, a, b, v: a / b })).sort((x, y) => y.v - x.v), (x) => x.n);   // marci.json: own-label share per network
 export const availShares = (D) => { const C = D.classes.total, t = Object.values(C).reduce((a, b) => a + b, 0); return { one: (C["o singură rețea"] || 0) / t, every: (C["peste tot"] || 0) / t }; };   // disponibilitate.json
+// food total of cost.json: official food change (Eurostat HICP CP01) between the same months as ours; both numbers, no verdict.
+// Eurostat lags one month, so "official.to" is one month before the last week of the index.
+export const foodCompare = (I) => { const o = I.q.official; if (!o) return "";
+  const m = (z) => mon(date(z + "-01"));
+  return `Alimente, Eurostat (IAPC), ${m(o.from)}–${m(o.to)}: ${fmt.sg(o.change)}. Produse din supermarket, ${m(o.from)}–${m(o.to)}: ${fmt.sg(I.q.ours_same)}; ${m(o.from)}–${mon(date(I.last))}: ${fmt.sg(I.change)}.`; };
+// cost.json baskets: ranked networks, cheapest first; a frozen network is never the cheapest or the dearest. Same sentence on cost.html and on the overview.
+export function basketEnds(b) {
+  const r = live(b.per_network_latest, (z) => z.network).filter((z) => z.cost_week != null).sort((p, q) => p.cost_week - q.cost_week);
+  return { lo: r[0], hi: r.at(-1), text: (name) => `${name ? name + ": c" : "C"}el mai ieftin la ${r[0].network} (${fmt.d(r[0].cost_week, 1)} lei pe săptămână), cel mai scump la ${r.at(-1).network} (${fmt.d(r.at(-1).cost_week, 1)} lei).` };
+}
 export const TOWN = { "<5k": "localități sub 5.000 de locuitori", "5–20k": "localități de 5.000–20.000 de locuitori", "20–100k": "orașe de 20.000–100.000 de locuitori", "100–300k": "orașe de 100.000–300.000 de locuitori", ">300k": "București" };
 // geografie.json: strongest town-size effect among networks without copied prices (bucket with >= 30 stores)
 export function townTop(G) {
@@ -548,9 +558,9 @@ export function dataBox(extra = {}) {
 // Loaded from jsDelivr at the major alias @1 (owner, 2026-12-09): each 1.x release arrives with no site change.
 // A new major needs a change of PINZ_VERSION here. Never @latest.
 // data-site and data-root are part of each stored note's id: a change orphans the notes of every visitor.
-// routeKey keeps only "id" from the hash (produs.html#id=N is one page per product); other hash keys are view state.
+// routeKey keeps only "id" and "uat" from the hash (produs.html#id=N is one page per product, localitate.html#uat=N one page per locality); other hash keys (r=, the network filter) are view state.
 const PINZ_VERSION = "1";
-window.PinzConfig = { routeKey: (u) => { const m = /[#&]id=(\d+)/.exec(u.hash); return m ? "id=" + m[1] : ""; } };
+window.PinzConfig = { routeKey: (u) => { const m = /[#&](id|uat)=(\d+)/.exec(u.hash); return m ? m[1] + "=" + m[2] : ""; } };
 {
   const pz = Object.assign(document.createElement("script"), { src: `https://cdn.jsdelivr.net/gh/pax/pinz@${PINZ_VERSION}/dist/pinz.js`, defer: true });
   Object.assign(pz.dataset, { site: "preturi", root: "main", email: "cancelarie@gov2.ro" });
